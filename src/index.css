@@ -2751,6 +2751,87 @@ canvas {
   from { opacity: 1; scale: 0.3; }
   to { opacity: 0; scale: 2.4; }
 }
+/* The tank game's egg: the same crack, but the ground stays; the halves fly
+   off from the tank, which pops up where the egg was and revs, then drives
+   off the right of the screen, kicking up dust, its treads running; then
+   the ground lifts off the game. */
+.egg-hatch .egg { animation: none; filter: none; }
+.egg-hatch .egg-line { opacity: 0; }
+.egg-hatch .egg-top { animation: egg-top-off 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.egg-hatch .egg-bottom { animation: egg-bottom-off 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.egg-hatch .egg-burst { animation: egg-burst 0.55s cubic-bezier(0.15, 0.8, 0.3, 1) both; }
+.egg-drive .egg, .egg-lift .egg { display: none; }
+.egg-tank {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 184px;
+  height: 184px;
+  margin: -92px 0 0 -92px;
+  opacity: 0;
+  transform-origin: 50% 80%;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.22));
+}
+.egg-tank svg { display: block; }
+.egg-hatch .egg-tank {
+  opacity: 1;
+  animation:
+    egg-tank-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    egg-tank-rev 0.09s linear 0.4s infinite alternate;
+}
+@keyframes egg-tank-in {
+  from { scale: 0.3; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+@keyframes egg-tank-rev {
+  from { translate: 0 0; }
+  to { translate: 0 -1.5px; }
+}
+.egg-drive .egg-tank {
+  opacity: 1;
+  animation: egg-tank-drive 0.8s cubic-bezier(0.5, 0, 0.85, 0.4) both;
+}
+/* away from a standing start, its nose lifting as it goes */
+@keyframes egg-tank-drive {
+  0% { translate: 0 0; rotate: 0deg; }
+  25% { rotate: -4deg; }
+  60% { rotate: -1deg; }
+  100% { translate: calc(50vw + 160px) 0; rotate: 0deg; }
+}
+.egg-lift .egg-tank { display: none; }
+/* the treads' links running backward along the top as it goes forward */
+.egg-hatch .tank-links { animation: tank-links 0.5s linear infinite; }
+.egg-drive .tank-links { animation: tank-links 0.12s linear infinite; }
+@keyframes tank-links {
+  to { stroke-dashoffset: -1.5; }
+}
+/* dust left behind where it set off */
+.egg-dust {
+  position: absolute;
+  left: calc(50% - 72px);
+  top: calc(50% + 40px);
+}
+.egg-dust i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  opacity: 0;
+}
+.egg-drive .egg-dust i { animation: egg-dust 0.7s ease-out both; }
+.egg-drive .egg-dust i:nth-child(2) { animation-delay: 0.08s; top: -10px; left: 14px; }
+.egg-drive .egg-dust i:nth-child(3) { animation-delay: 0.16s; top: 4px; left: 34px; }
+@keyframes egg-dust {
+  from { opacity: 0.9; scale: 0.3; translate: 0 0; }
+  to { opacity: 0; scale: 1.7; translate: -46px -14px; }
+}
+.egg-lift .egg-curtain { animation: egg-lift 0.45s ease both; }
+@keyframes egg-lift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 
 /* A change of theme under the browser's cross-fade (ThemeToggle): the page
    underneath turns at once, nothing easing — the fade between the two

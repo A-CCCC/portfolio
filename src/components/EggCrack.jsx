@@ -7,20 +7,36 @@
 // and harder, a crack runs round it, and it bursts: the two halves fly apart
 // and the minigames open out from where it was.
 //
+// The tank game's bubble (the only way to it) cracks the same egg, but what
+// comes out is your tank: the halves fly off and there it is, on the plain
+// ground; it revs, and drives away off the right of the screen, and the game
+// comes up behind it.
+//
 // Not between the minigames themselves, which are already inside it, and not for
 // anyone with motion turned down: those links simply go.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import TankIcon from './TankIcon'
 
-const MINIGAMES = '/minigames'
-// Pages already inside the egg
-const INSIDE = ['/minigames', '/games', '/log', '/barrel', '/snake', '/loading']
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 // The beats, from the click (see .egg-* in the stylesheet)
 const CRACK_AT = 900      // in (0.3s) and the wobble (0.6s) done
-const OPEN_AT = 1050      // the crack drawn; the minigames put in under the curtain
-const DONE_AT = 1750      // the halves gone and the minigames uncovered
+const OPEN_AT = 1050      // the crack drawn
+// What each egg holds, the pages already inside it (where its links simply
+// go), and what follows the crack: for the minigames, the egg bursts open
+// onto them; for the tanks, the tank hatches, then drives off (the game put
+// in under the curtain as it goes), and the curtain lifts
+const EGGS = {
+  '/minigames': {
+    inside: ['/minigames', '/games', '/log', '/barrel', '/snake', '/loading'],
+    beats: [[OPEN_AT, 'open', true], [1750, null]],
+  },
+  '/tanks': {
+    inside: ['/tanks'],
+    beats: [[OPEN_AT, 'hatch'], [1650, 'drive', true], [2450, 'lift'], [2900, null]],
+  },
+}
 
 // One egg, cut in two along the crack. The same drawing in each half, each
 // clipped to its side of the zigzag.
@@ -71,7 +87,8 @@ export default function EggCrack() {
   const { pathname } = useLocation()
   const here = useRef(pathname)
   here.current = pathname
-  const [phase, setPhase] = useState(null)    // 'shake' | 'crack' | 'open' | null
+  const [phase, setPhase] = useState(null)    // 'shake' | 'crack' | 'open' | 'hatch' | 'drive' | 'lift' | null
+  const [holds, setHolds] = useState(null)    // 'tank', or nothing (the minigames)
   const timers = useRef([])
 
   useEffect(() => {
@@ -83,7 +100,8 @@ export default function EggCrack() {
       const url = new URL(a.href, window.location.href)
       if (url.origin !== window.location.origin) return
       const path = url.pathname.slice(BASE.length).replace(/\/$/, '') || '/'
-      if (path !== MINIGAMES || INSIDE.includes(here.current)) return
+      const egg = EGGS[path]
+      if (!egg || egg.inside.includes(here.current)) return
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       // Taken from everything else that would act on it — the bubble's own
       // pop, the page's sweeps — before they see it
@@ -91,10 +109,16 @@ export default function EggCrack() {
       e.stopImmediatePropagation()
       if (timers.current.length) return
       setPhase('shake')
+      setHolds(path === '/tanks' ? 'tank' : null)
+      // (the game fetched as the egg wobbles, ready by the time it is put in)
+      if (path === '/tanks') import('./TanksGame')
       timers.current = [
         setTimeout(() => setPhase('crack'), CRACK_AT),
-        setTimeout(() => { setPhase('open'); navigateRef.current(MINIGAMES) }, OPEN_AT),
-        setTimeout(() => { setPhase(null); timers.current = [] }, DONE_AT),
+        ...egg.beats.map(([at, next, go]) => setTimeout(() => {
+          setPhase(next)
+          if (go) navigateRef.current(path)
+          if (!next) timers.current = []
+        }, at)),
       ]
     }
     document.addEventListener('click', onClick, true)
@@ -107,9 +131,13 @@ export default function EggCrack() {
 
   if (!phase) return null
   return (
-    <div className={`egg-overlay egg-${phase}`} aria-hidden="true">
+    <div className={`egg-overlay egg-${phase}${holds ? ` egg-holds-${holds}` : ''}`} aria-hidden="true">
       <div className="egg-curtain" />
       <div className="egg-burst" />
+      {holds === 'tank' && <>
+        <div className="egg-dust"><i /><i /><i /></div>
+        <div className="egg-tank"><TankIcon size={184} /></div>
+      </>}
       <div className="egg">
         <div className="egg-top"><Half clip="top" /></div>
         <div className="egg-bottom"><Half clip="bottom" /></div>

@@ -1,54 +1,34 @@
-// src/pages/projects/misc/Stormtrooper.jsx
-import pagePhotos, { stages } from '../../../data/pagePhotos'
-import useFadeInOnScroll from '../../../hooks/useFadeInOnScroll'
-import PageIntro from '../../../components/PageIntro'
-import { PhotoGroup } from '../../../components/PhotoStory'
-import BuildLog from '../../../components/BuildLog'
-import asset from '../../../lib-asset'
-import { describe } from '../../../data/site-copy'
+// src/pages/projects/halloween/Stormtrooper.jsx
+//
+// Outlined, not yet written, after the solution pages (Backup Camera Wiper, Modular Car Container), there being no finished Halloween page yet, with headings for a costume rather than a problem and its solution.
+// Each section waits for its words in `body` and its photos in
+// public/photos/stormtrooper/, named by the start of the filename — idea-, finished-, reference-, template-, build-, details-, paint-
+// — in filename order. On the dev server an empty section says what goes
+// there; on the built site it is left out (src/lib-outline.js). The stages
+// are a guess at the story: rename, add or drop them to fit it. The stage
+// folders (public/photos/PAGE-PHOTOS.md) still show as the work in progress.
+import StoryPage from '../../../components/StoryPage'
 
-// One line on what this is. The note below it clears itself once there are
-// photos in the folder — see public/photos/stormtrooper/README.md.
-const DESCRIPTION = describe('stormtrooper')
-
-// Every photo in public/photos/stormtrooper/, in filename order. The folder is
-// read at build time (see scripts/photo-manifest.mjs), so adding a photo is a
-// matter of dropping the file in.
-const PHOTOS = (pagePhotos['stormtrooper'] ?? []).map(asset)
-// And the work so far, a stage per subfolder — see public/photos/PAGE-PHOTOS.md.
-const STAGES = stages['stormtrooper'] ?? []
-const EMPTY = PHOTOS.length === 0 && STAGES.length === 0
+const SECTIONS = [
+  { heading: 'The Idea', centered: true, prefix: 'idea-', body: '',
+    prompt: "which Halloween it was for, why this one, and what it had to do (be worn? light up?)" },
+  { heading: 'The Finished Helmet', layout: 'carousel', aspect: '4 / 3', prefix: 'finished-', body: '',
+    prompt: "the finished helmet, worn, and what it is made of" },
+  { heading: 'The Process', title: true },
+  { heading: 'Reference', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'reference-', body: '',
+    prompt: "the reference pictures and measurements it was worked from" },
+  { heading: 'The Template', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'template-', body: '',
+    prompt: "the template or model the helmet was built from, and how it was scaled to fit" },
+  { heading: 'Building the Shell', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'build-', body: '',
+    prompt: "the shell coming together: cutting, folding and gluing" },
+  { heading: 'The Details', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'details-', body: '',
+    prompt: "the visor, the small parts and the details that make it read as the real thing" },
+  { heading: 'Paint', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'paint-', body: '',
+    prompt: "painting and weathering it" },
+]
 
 export default function Stormtrooper() {
-  const [photosRef, photosOpacity] = useFadeInOnScroll(0)
-
   return (
-    <div className="home-backdrop wall-page" style={{ color: 'var(--text)', fontFamily: 'system-ui' }}>
-      <PageIntro
-        title="Stormtrooper"
-        description={DESCRIPTION}
-        comingSoon={EMPTY}
-        full={EMPTY}
-      />
-
-      <BuildLog stages={STAGES} heading="Stormtrooper" />
-
-      {/* Renders nothing until there are photos in the folder, so the page reads
-          as a stub rather than as a gallery with a hole in it. */}
-      {PHOTOS.length > 0 && (
-        <div
-          ref={photosRef}
-          style={{
-            padding: '0 var(--gutter) 96px',
-            maxWidth: 1100,
-            margin: '0 auto',
-            opacity: photosOpacity,
-            transition: 'opacity 1.5s ease',
-          }}
-        >
-          <PhotoGroup photos={PHOTOS} heading="Stormtrooper" />
-        </div>
-      )}
-    </div>
+    <StoryPage slug="stormtrooper" title="Stormtrooper" sections={SECTIONS} />
   )
 }

@@ -15,12 +15,6 @@ export const clashRoyale = [
   { label: 'Elixir Collector', path: '/projects/clash-royale/elixir-collector', image: asset('/thumbnails/elixir-collector.webp') },
   { label: 'Cannon Cart', path: '/projects/clash-royale/cannon-cart', image: asset('/thumbnails/cannon-cart.webp') },
   { label: 'Mortar', path: '/projects/clash-royale/mortar', image: asset('/thumbnails/mortar.webp') },
-  /* The Log is held back for now — a simple model that is hard to present
-   alongside the others. Everything it needs is still here: uncomment the four
-   lines marked "the-log" (here, App.jsx, Navbar.jsx and ProjectBubbles.jsx) and
-   it is back, page, thumbnail and description included.
-  the-log: */
-  // { label: 'The Log', path: '/projects/clash-royale/the-log', image: asset('/thumbnails/the-log.webp') },
 ]
 
 export const accessibility = [

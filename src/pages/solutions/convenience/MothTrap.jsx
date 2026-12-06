@@ -1,54 +1,36 @@
 // src/pages/solutions/convenience/MothTrap.jsx
-import pagePhotos, { stages } from '../../../data/pagePhotos'
-import useFadeInOnScroll from '../../../hooks/useFadeInOnScroll'
-import PageIntro from '../../../components/PageIntro'
-import { PhotoGroup } from '../../../components/PhotoStory'
-import BuildLog from '../../../components/BuildLog'
-import asset from '../../../lib-asset'
-import { describe } from '../../../data/site-copy'
+//
+// Outlined, not yet written, after the other convenience pages (Backup Camera Wiper, Modular Car Container).
+// Each section waits for its words in `body` and its photos in
+// public/photos/moth-trap/, named by the start of the filename — problem-, solution-, start-, design-, challenge-, final-
+// — in filename order. On the dev server an empty section says what goes
+// there; on the built site it is left out (src/lib-outline.js). The stages
+// are a guess at the story: rename, add or drop them to fit it. The stage
+// folders (public/photos/PAGE-PHOTOS.md) still show as the work in progress.
+import StoryPage from '../../../components/StoryPage'
 
-// One line on what this is. The note below it clears itself once there are
-// photos in the folder — see src/assets/photos/README.md.
-const DESCRIPTION = describe('moth-trap')
-
-// Every photo in public/photos/moth-trap/, in filename order. The folder is
-// read at build time (see scripts/photo-manifest.mjs), so adding a photo is a
-// matter of dropping the file in.
-const PHOTOS = (pagePhotos['moth-trap'] ?? []).map(asset)
-// And the work so far, a stage per subfolder — see public/photos/PAGE-PHOTOS.md.
-const STAGES = stages['moth-trap'] ?? []
-const EMPTY = PHOTOS.length === 0 && STAGES.length === 0
+const SECTIONS = [
+  { heading: 'The Problem', centered: true, prefix: 'problem-', body: '',
+    prompt: "the moths, where they were, and why what was out there did not deal with them" },
+  { heading: 'The Solution', layout: 'carousel', aspect: '4 / 3', prefix: 'solution-', body: '',
+    prompt: "what the finished trap is, how it catches them, and what it is made of" },
+  { heading: 'The Process', title: true },
+  { heading: 'Starting the Project', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'start-', body: '',
+    prompt: "where the idea came from and the first sketches" },
+  { heading: 'Designing It', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'design-', body: '',
+    prompt: "how the trap was worked out in Fusion: the opening, the bait and how it stays shut" },
+  { heading: 'Challenges', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'challenge-', body: '',
+    prompt: "what did not work at first, and what changed from one version to the next" },
+  { heading: 'Final Product', sub: true, layout: 'carousel', aspect: '4 / 3', prefix: 'final-', body: '',
+    prompt: "the trap in use, and how well it works" },
+]
 
 export default function MothTrap() {
-  const [photosRef, photosOpacity] = useFadeInOnScroll(0)
-
   return (
-    <div className="home-backdrop wall-page" style={{ color: 'var(--text)', fontFamily: 'system-ui' }}>
-      <PageIntro
-        title="Moth Trap"
-        description={DESCRIPTION}
-        comingSoon={EMPTY}
-        full={EMPTY}
-      />
-
-      <BuildLog stages={STAGES} heading="Moth Trap" />
-
-      {/* Renders nothing until there are photos in the folder, so the page reads
-          as a stub rather than as a gallery with a hole in it. */}
-      {PHOTOS.length > 0 && (
-        <div
-          ref={photosRef}
-          style={{
-            padding: '0 var(--gutter) 96px',
-            maxWidth: 1100,
-            margin: '0 auto',
-            opacity: photosOpacity,
-            transition: 'opacity 1.5s ease',
-          }}
-        >
-          <PhotoGroup photos={PHOTOS} heading="Moth Trap" />
-        </div>
-      )}
-    </div>
+    <StoryPage slug="moth-trap" title="Moth Trap" sections={SECTIONS}>
+      {/* TODO: a scroll-scrubbed piece like the other convenience pages' (the
+          wiper's footage, the container put together), once there is footage
+          or a set of photos from a fixed camera to make frames from. */}
+    </StoryPage>
   )
 }

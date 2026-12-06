@@ -19,8 +19,6 @@ const SkeletonBarrel = page(() => import('./pages/projects/SkeletonBarrel'))
 const ElixirCollector = page(() => import('./pages/projects/ElixirCollector'))
 const CannonCart = page(() => import('./pages/projects/CannonCart'))
 const Mortar = page(() => import('./pages/projects/Mortar'))
-// the-log: held back for now, see src/data/projects.js
-// import TheLog from './pages/projects/TheLog'
 const Halloween = page(() => import('./pages/projects/Halloween'))
 const DarthVader = page(() => import('./pages/projects/halloween/DarthVader'))
 const Stormtrooper = page(() => import('./pages/projects/halloween/Stormtrooper'))
@@ -72,7 +70,7 @@ export default function App() {
       <ScrollToTop />
       <ShareNavigate />
       <ThemeToggle />
-      {/* the way into the minigames, cracked open (see the component) */}
+      {/* the ways into the minigames and the tank game, cracked open (see the component) */}
       <EggCrack />
       {/* Nothing in the moment a page is still being fetched */}
       <Suspense fallback={null}>
@@ -91,7 +89,6 @@ export default function App() {
         <Route path="/projects/clash-royale/elixir-collector" element={<ElixirCollector />} />
         <Route path="/projects/clash-royale/cannon-cart" element={<CannonCart />} />
         <Route path="/projects/clash-royale/mortar" element={<Mortar />} />
-        {/* the-log: <Route path="/projects/clash-royale/the-log" element={<TheLog />} /> */}
         <Route path="/projects/halloween" element={<Halloween />} />
         <Route path="/projects/halloween/darth-vader" element={<DarthVader />} />
         <Route path="/projects/halloween/stormtrooper" element={<Stormtrooper />} />
@@ -124,7 +121,7 @@ export default function App() {
         <Route path="/log" element={<Loads><LogRunner /></Loads>} />
         <Route path="/barrel" element={<Loads><BarrelDrop /></Loads>} />
         <Route path="/snake" element={<Loads><SnakeGame /></Loads>} />
-        {/* Not linked from anywhere yet: reached by a way in still to come */}
+        {/* Reached only by its bubble, now and again on the home page (ProjectBubbles.jsx) */}
         <Route path="/tanks" element={<Loads><TanksGame /></Loads>} />
 
         {/* The same screen with nothing behind it, for anyone who finds it. */}

@@ -45,189 +45,258 @@ export const TYPES = {
   f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true },
 }
 
-// The rounds. '#' a wall, '+' a soft block, 'o' a hole, 'P' you, and a
-// letter one of the enemies above. After the last of these, the rounds are
-// made up as they come (makeLayout).
+// The rounds, each an arena with a way through it, as Wii Play's are: you
+// start somewhere on the left half (a different place each round), and the
+// enemies are along the way, the left half too. The long way round is by
+// driving; the short ways are off it: crates (a mine clears them) to blow a
+// way through, holes (shells fly over them, tanks cannot cross) to shoot
+// across, and the walls to bounce a shell off, since yours come off a wall
+// once and most enemies' only by chance (just the banker and the hunter aim
+// off the walls). None of them can hit you where you start. '#' a wall, '+'
+// a soft block, 'o' a hole, 'P' you, and a letter one of the enemies above.
+// After the last of these, the rounds are these arenas again, with more and
+// harder enemies (makeLayout).
 export const LEVELS = [
+  // 1: A wall between you and a sentry: round its ends, where it can shoot
+  // back, or off the top or bottom edge, where it cannot
   [
     '......................',
     '......................',
     '......................',
     '......................',
+    '.......######.........',
     '..........##..........',
     '..........##..........',
-    '......................',
-    '..P................a..',
-    '......................',
-    '......................',
+    '..P.......##......a...',
     '..........##..........',
     '..........##..........',
+    '..........##..........',
+    '.......######.........',
     '......................',
     '......................',
     '......................',
     '......................',
   ],
+  // 2: A long wall across, to drive round the far end of; crates in it near
+  // you, a mine's way through, and holes to shoot over it by
   [
     '......................',
     '......................',
-    '....######............',
+    '...b..#...............',
+    '......#........a......',
+    '......#...............',
     '......................',
-    '...............+++....',
-    '...............+.b....',
-    '...............+......',
+    '......................',
+    '###++#######oo####....',
+    '......................',
+    '......................',
+    '......................',
+    '.............##.......',
+    '..P..........##.......',
+    '......................',
+    '......................',
+    '......................',
+  ],
+  // 3: An S: along the top, back along the middle, out along the bottom, each
+  // wall with crates to cut through and a hole to shoot through
+  [
+    '......................',
+    '......................',
     '..P...................',
     '......................',
     '......................',
-    '......+...............',
-    '......+.......a.......',
-    '......+...............',
-    '............######....',
+    '#######++####o#####...',
+    '......................',
+    '...........b....#.....',
+    '................#.....',
+    '......................',
+    '...#####o#####++######',
+    '......................',
+    '.........#............',
+    '....b....#.........a..',
     '......................',
     '......................',
   ],
+  // 4: A lake in the middle, to go round above or below it; shells fly over
+  // it, so the darts beyond are reached across it or off the walls
   [
     '......................',
-    '...............b......',
-    '......................',
-    '....###........###....',
-    '......#........#......',
-    '......#...oo...#......',
-    '..........oo..........',
-    '..P...................',
-    '..........oo.......a..',
-    '......#...oo...#......',
-    '......#........#......',
-    '....###........###....',
-    '......................',
-    '...............b......',
-    '......................',
-    '......................',
-  ],
-  [
-    '......................',
-    '..........#...........',
-    '..........#.....c.....',
-    '..........#...........',
-    '....+++...#...####....',
-    '..........#...........',
-    '......................',
-    '..P.......++......b...',
-    '......................',
-    '..........#...........',
-    '....####..#...+++.....',
-    '..........#...........',
-    '..........#.....b.....',
-    '..........#...........',
-    '......................',
-    '......................',
-  ],
-  [
-    '......................',
-    '......................',
-    '...ooo..........ooo...',
-    '......................',
-    '.......#......#.......',
-    '.......#..d...#.......',
-    '.......#......#.......',
-    '..P....+......+....b..',
-    '.......#......#.......',
-    '.......#..d...#.......',
-    '.......#......#.......',
-    '......................',
-    '...ooo..........ooo...',
-    '......................',
-    '......................',
-    '......................',
-  ],
-  [
-    '......................',
-    '.....+.........+......',
-    '.....+...e.....+......',
-    '.....+.........+......',
-    '.....####...####......',
-    '......................',
-    '...........c..........',
-    '..P...................',
-    '......................',
-    '.....####...####......',
-    '.....+.........+......',
-    '.....+...b.....+......',
-    '.....+.........+......',
-    '......................',
-    '......................',
-    '......................',
-  ],
-  [
-    '......................',
-    '...................a..',
-    '.......####...........',
-    '.......#..............',
-    '.......#.....oooo.....',
+    '....P............#....',
+    '.................#.d..',
     '.................#....',
-    '.............c...#....',
-    '..P..............#..d.',
+    '.......########.......',
+    '.......oooooooo.......',
+    '...+...oooooooo.......',
+    '...+...oooooooo.b.....',
+    '...+...oooooooo.......',
+    '...+...oooooooo.......',
+    '.......oooooooo.......',
+    '.......########.......',
     '.................#....',
-    '.......#..............',
-    '.......#.....oooo.....',
-    '.......####...........',
-    '...................a..',
-    '......................',
-    '......................',
+    '.................#.d..',
+    '.................#....',
     '......................',
   ],
+  // 5: A zigzag through four bays, each wall with a crate door to blow and a
+  // window to shoot through; the banker in the third bay
+  [
+    '.....#.........#......',
+    '.P...#.........#......',
+    '.....#......c..#......',
+    '.....#.........#......',
+    '.....#....#....o......',
+    '.....+....#....#......',
+    '.....+....#....#..##..',
+    '.....#....o....#......',
+    '.....#....#....+......',
+    '.....#....#....+......',
+    '.....#....#....#......',
+    '.....#....+....#...b..',
+    '.......b..+...........',
+    '..........#...........',
+    '..........#...........',
+    '..........#...........',
+  ],
+  // 6: The way round is long, through rooms with crate walls: a mine makes it
+  // short, and so does the sapper's
   [
     '......................',
     '......................',
-    '...+++++....+++++.....',
-    '...+...........e+.....',
-    '...+.....###....+.....',
-    '.........#.#.....d....',
-    '.........#.#..........',
-    '..P......#.#.......b..',
-    '.........#.#..........',
-    '.........#.#.....e....',
-    '...+.....###....+.....',
-    '...+............+.....',
-    '...+++++....+++++.....',
+    '.........P............',
+    '.................++++.',
     '......................',
-    '......................',
-    '......................',
-  ],
-  [
-    '......................',
-    '......................',
-    '....#....#....#.......',
-    '....#....#....#...f...',
-    '....#....#....#.......',
-    '......................',
-    '..........oo..........',
-    '..P.......oo......c...',
-    '..........oo..........',
-    '......................',
-    '....#....#....#.......',
-    '....#....#....#...d...',
-    '....#....#....#.......',
-    '......................',
+    '####++########........',
+    '.............#........',
+    '.............#........',
+    '........c....#...+....',
+    '.............+...+....',
+    '....###++##..+...+....',
+    '.............#........',
+    '.............#........',
+    '...b...............e..',
     '......................',
     '......................',
   ],
+  // 7: A keep at the top right, its gate at the bottom and a crate door in
+  // its side, a dart up on the left; you start below a wall with holes in it
   [
     '......................',
+    '............#########.',
+    '............#.......#.',
+    '..d.........#.a.#.a.#.',
+    '....##......+.c.#...#.',
+    '....##......+...#...#.',
+    '............#.......#.',
+    '............#.......#.',
+    '............###..####.',
     '......................',
-    '...##..........##.....',
-    '...#....++++....#.f...',
-    '........+..+..........',
-    '....oo..+..+..oo......',
-    '..............e.......',
-    '..P...................',
-    '..............c.......',
-    '....oo..+..+..oo......',
-    '........+..+..........',
-    '...#....++++....#.f...',
-    '...##..........##.....',
+    '####oo###.............',
     '......................',
     '......................',
+    '...P..................',
     '......................',
+    '......................',
+  ],
+  // 8: A road down the left with three lanes off it, crates at the end of the
+  // top lane's wall and holes in the bottom one's
+  [
+    '...............#......',
+    '...............#..e...',
+    '...............#......',
+    '......................',
+    '....############++####',
+    '......................',
+    '........##............',
+    '.P......##.........d..',
+    '........##...e........',
+    '........##............',
+    '......................',
+    '....########oo########',
+    '......................',
+    '..........b....#......',
+    '...............#......',
+    '...............#......',
+  ],
+  // 9: A field of pillars for the hunter to come at you through, the banker
+  // and the dart in corners behind walls
+  [
+    '.........#............',
+    '....+....#............',
+    '....+.P..#..........d.',
+    '......................',
+    '......................',
+    '...##...##...##...##..',
+    '...##...##...##...##..',
+    '......................',
+    '..................f...',
+    '......................',
+    '...##...##...##...##..',
+    '...##...##...##...##..',
+    '......................',
+    '..............#.......',
+    '..............#..c....',
+    '..............#.......',
+  ],
+  // 10: A ring with holes in its top and bottom walls, crates at its heart,
+  // hunters round it; you start behind a wall in the corner
+  [
+    '......................',
+    '...................f..',
+    '......................',
+    '.......###oo###.......',
+    '..##..#........#......',
+    '......#........#......',
+    '......#.......c#......',
+    '..........++..........',
+    '..........++..........',
+    '......#........#......',
+    '......#........#......',
+    '......#........#..##..',
+    '.....#.###oo###.......',
+    '.....#.............e..',
+    '..P..#......f.........',
+    '.....#................',
+  ],
+  // 11: A room in each corner, each with its door to the arena's edge and a
+  // crate wall towards the middle; you start beside a wall down the middle,
+  // with crates in it
+  [
+    '......................',
+    '.#...##........##...#.',
+    '.#.a..#......f.#..c.#.',
+    '.#....+........+....#.',
+    '.#....+...##...+....#.',
+    '.######...##...######.',
+    '..........##..........',
+    '........P.++..........',
+    '..........++..........',
+    '..........##..........',
+    '.######...##...######.',
+    '.#....+...##...+....#.',
+    '.#....+........+....#.',
+    '.#.d..#........#..e.#.',
+    '.#...##........##...#.',
+    '......................',
+  ],
+  // 12: A cross of wall cuts the arena in four, open where its arms meet,
+  // with holes to shoot through and crate doors in its arms
+  [
+    '..........##..........',
+    '........P.##..........',
+    '......#...oo..e....f..',
+    '......#...##....##....',
+    '......#...##....##....',
+    '..........##..........',
+    '......................',
+    '####oo####..####++####',
+    '####oo####..####++####',
+    '......................',
+    '..........##..........',
+    '....##....##...#......',
+    '....##....++...#......',
+    '....c...a.++.d.#...f..',
+    '..........##..........',
+    '..........##..........',
   ],
 ]
 
@@ -256,49 +325,78 @@ const rand = (a, b) => a + Math.random() * (b - a)
 const randn = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
-// The rounds after the last made by hand: blocks scattered evenly either
-// side of the middle, you on the left and the enemies on the right, every
-// one of them reachable
+// The rounds after the last made by hand: one of the arenas again (not the
+// first two, which are there to learn on), perhaps turned top to bottom
+// (never end to end, which would put you on the right), with you where you
+// were and an enemy wherever there was one, but harder ones the further you
+// get, and more: the extra ones away from you, out of a straight line to
+// where you start, and only where a shell of yours could reach them,
+// straight or off a wall
 export function makeLayout(round) {
-  const enemies = Math.min(6, 2 + Math.floor(round / 3))
+  const past = round - LEVELS.length
+  const extra = Math.min(3, 1 + Math.floor((past - 1) / 3))
   const pool = ['b', 'c', 'd', 'e', 'f', 'a', 'c', 'd', 'e', 'f']
-  for (let tries = 0; tries < 80; tries += 1) {
-    const g = Array.from({ length: ROWS }, () => Array(COLS).fill('.'))
-    const put = (x, y, ch) => {
-      if (x < 0 || y < 0 || x >= COLS / 2 || y >= ROWS) return
-      g[y][x] = ch; g[y][COLS - 1 - x] = ch
+  const reach = Math.min(pool.length, 6 + Math.floor(past / 2))
+  const pick = () => pool[Math.floor(Math.random() * reach)]
+  for (let tries = 0; tries < 40; tries += 1) {
+    const base = LEVELS[2 + Math.floor(Math.random() * (LEVELS.length - 2))]
+    const flip = Math.random() < 0.5
+    const g = Array.from({ length: ROWS }, (_, y) => [...base[flip ? ROWS - 1 - y : y]].map((ch) => (TYPES[ch] ? pick() : ch)))
+    const { grid, spawns } = parse(g.map((r) => r.join('')))
+    const you = spawns.find((s) => s.type === 'player')
+    const yours = bfs(grid, Math.floor(you.x), Math.floor(you.y)).dist
+    const free = []
+    for (let y = 0; y < ROWS; y += 1) {
+      for (let x = 0; x < COLS; x += 1) {
+        if (g[y][x] !== '.' || (yours[y][x] >= 0 && yours[y][x] < 10)) continue
+        if (!clearLine(grid, x + 0.5, y + 0.5, you.x, you.y)) free.push([x, y])
+      }
     }
-    const pieces = 4 + Math.floor(Math.random() * 4)
-    for (let k = 0; k < pieces; k += 1) {
-      const x = 4 + Math.floor(Math.random() * 7), y = 1 + Math.floor(Math.random() * (ROWS - 2))
-      const ch = Math.random() < 0.25 ? '+' : Math.random() < 0.15 ? 'o' : '#'
-      const kind = Math.floor(Math.random() * 4)
-      if (kind === 0) for (let i = 0; i < 2 + Math.floor(Math.random() * 4); i += 1) put(x + i, y, ch)
-      else if (kind === 1) for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i += 1) put(x, y + i, ch)
-      else if (kind === 2) { for (let i = 0; i < 3; i += 1) { put(x + i, y, ch); put(x, y + i, ch) } }
-      else { put(x, y, ch); put(x + 1, y, ch); put(x, y + 1, ch); put(x + 1, y + 1, ch) }
+    const taken = spawns.map((s) => [Math.floor(s.x), Math.floor(s.y)])
+    const more = Math.min(extra, 9 - spawns.length)   // (eight enemies at most)
+    let added = 0
+    for (let k = 0; k < 200 && added < more && free.length; k += 1) {
+      const [x, y] = free[Math.floor(Math.random() * free.length)]
+      if (taken.some(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 2) || !inReach(grid, yours, x, y)) continue
+      g[y][x] = pick()
+      taken.push([x, y])
+      added += 1
     }
-    const free = (x, y) => g[y][x] === '.'
-    const py = 3 + Math.floor(Math.random() * (ROWS - 6))
-    if (!free(2, py)) continue
-    g[py][2] = 'P'
-    const spots = []
-    for (let k = 0; k < 200 && spots.length < enemies; k += 1) {
-      const x = 13 + Math.floor(Math.random() * 7), y = 1 + Math.floor(Math.random() * (ROWS - 2))
-      if (free(x, y) && spots.every(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) > 2)) spots.push([x, y])
-    }
-    if (spots.length < enemies) continue
-    const reach = Math.min(pool.length, 3 + Math.floor(round / 2))
-    spots.forEach(([x, y]) => { g[y][x] = pool[Math.floor(Math.random() * reach)] })
-    const rows = g.map((r) => r.join(''))
-    const { grid, spawns } = parse(rows)
-    const from = bfs(grid, 2, py)
-    if (spawns.every((s) => from.dist[Math.floor(s.y)][Math.floor(s.x)] >= 0)) return rows
+    if (added < more) continue
+    return g.map((r) => r.join(''))
   }
   return LEVELS[LEVELS.length - 1]
 }
 
-export const layoutFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : makeLayout(round))
+// Whether nothing stops a shell straight from one point to another
+function clearLine(grid, x0, y0, x1, y1) {
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1)
+  for (let i = 1; i < n; i += 1) {
+    if (stopsShell(grid, Math.floor(x0 + ((x1 - x0) * i) / n), Math.floor(y0 + ((y1 - y0) * i) / n))) return false
+  }
+  return true
+}
+
+// Whether a shell of yours could reach a square from somewhere you can drive
+// to (`yours`, distances from you): a shell's path run backwards is a path
+// too, so one sent out from the square, straight or off a wall once, that
+// crosses your ground will do
+function inReach(grid, yours, x, y) {
+  for (let i = 0; i < 120; i += 1) {
+    const a = (i / 120) * Math.PI * 2
+    const p = { x: x + 0.5, y: y + 0.5, vx: Math.cos(a), vy: Math.sin(a) }
+    let left = 1
+    for (let len = 0; len < 40; len += 0.1) {
+      if (shellStep(grid, p, 0.1) && left-- <= 0) break
+      const cx = Math.floor(p.x), cy = Math.floor(p.y)
+      if (len > 1.5 && cellAt(grid, cx, cy) === EMPTY && yours[cy][cx] >= 0) return true
+    }
+  }
+  return false
+}
+
+// The round's arena, as its rows
+export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : makeLayout(round))
 
 // Distances over the open floor from a square, four ways
 function bfs(grid, sx, sy) {

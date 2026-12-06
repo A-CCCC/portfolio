@@ -90,7 +90,6 @@ const tabs = [
           { label: 'Elixir Collector', path: '/projects/clash-royale/elixir-collector' },
           { label: 'Cannon Cart', path: '/projects/clash-royale/cannon-cart' },
           { label: 'Mortar', path: '/projects/clash-royale/mortar' },
-          // the-log: { label: 'The Log', path: '/projects/clash-royale/the-log' },
         ],
       },
       {

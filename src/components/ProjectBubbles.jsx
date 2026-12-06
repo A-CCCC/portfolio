@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { EggIcon } from './EggCrack'
+import TankIcon from './TankIcon'
 import { tossBubbles } from './bubble-toss'
 
 // The easter egg: a game of pool on the bubbles, fetched only when taken up
@@ -179,12 +180,10 @@ const HUES = ['var(--hue-1)', 'var(--hue-2)', 'var(--hue-3)', 'var(--hue-4)', 'v
 // Individual projects pinned into every draw. They still count toward their
 // group's quota below, so pinning a Convenience project means one guaranteed
 // plus one random rather than three Convenience bubbles in total.
-// Rationed rather than dropped: a plainer model that the other Clash Royale
-// pieces show up better than, so it turns up now and again instead of taking a
-// slot every load. Everywhere else it is listed as normal.
-// the-log: ['/projects/clash-royale/the-log'] — put the path back to ration a
-// project again; the machinery below is unchanged and simply has nothing to
-// pick while this is empty.
+// Projects rationed rather than dropped: one that turns up now and again
+// instead of taking a slot every load, and is listed as normal everywhere else.
+// None at present; put a path in to ration one. The machinery below simply has
+// nothing to pick while this is empty.
 const RARE_PATHS = []
 const RARE_CHANCE = 1 / 8      // roughly one page load in eight
 const isRare = (project) => RARE_PATHS.includes(project.path)
@@ -192,8 +191,13 @@ const isRare = (project) => RARE_PATHS.includes(project.path)
 // A way into the hidden minigames, turning up in a project's place now and again.
 // Rare enough to be a find rather than a fixture: about one load in twelve, and
 // then in whichever bubble the shuffle happens to give it.
-const MINIGAMES_BUBBLE = { path: '/minigames', label: 'Minigames', icon: true }
+const MINIGAMES_BUBBLE = { path: '/minigames', label: 'Minigames', icon: 'egg' }
 const MINIGAMES_CHANCE = 1 / 12
+// And the only way into the tank game: a bubble with a tank in it, as rare,
+// rolled for apart from the minigames' (the two now and then side by side).
+// It cracks open as the egg does, and the tank drives out (EggCrack.jsx).
+const TANKS_BUBBLE = { path: '/tanks', label: 'Tanks', icon: 'tank' }
+const TANKS_CHANCE = 1 / 12
 
 const ALWAYS_PATHS = ['/solutions/convenience/backup-camera-wiper']
 // The pop, in two beats: the bubble swells, then bursts — and from the
@@ -372,9 +376,9 @@ function drawCast(slots) {
 
   // Takes a slot rather than adding one, so the ring keeps its shape. Rolled
   // after the draw, so which project it displaces is down to the shuffle.
-  if (Math.random() < MINIGAMES_CHANCE) {
-    cast[Math.floor(Math.random() * cast.length)] = MINIGAMES_BUBBLE
-  }
+  const free = shuffled(cast.map((_, i) => i))
+  if (Math.random() < MINIGAMES_CHANCE && free.length) cast[free.pop()] = MINIGAMES_BUBBLE
+  if (Math.random() < TANKS_CHANCE && free.length) cast[free.pop()] = TANKS_BUBBLE
   return cast
 }
 
@@ -708,7 +712,9 @@ export default function ProjectBubbles() {
                 pointerEvents: 'auto',
               }}
             >
-              {project.icon
+              {project.icon === 'tank'
+                ? <TankIcon className="bubble-icon" size={spot.size * 0.56} />
+                : project.icon
                 ? <EggIcon className="bubble-icon" size={spot.size * 0.5} />
                 : project.image
                 ? <img

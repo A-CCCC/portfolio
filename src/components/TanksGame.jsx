@@ -11,8 +11,8 @@
 // screen), and one under the right to aim — the shot's path shown, bounce
 // and all, while it is held, and fired when it is let go; a quick tap there
 // fires at the nearest tank in sight. One hit and a tank is gone, yours included: three lives, and one
-// more every fifth round. Ten rounds are made by hand (tanks-rules.js), and
-// after them they are made up as they come.
+// more every fifth round. Twelve arenas are made by hand (tanks-rules.js), and
+// after them they come round again, turned about, with new enemies in them.
 //
 // Drawn in the site's own look rather than Wii Play's: the arena floor the
 // page's colour, its walls blocks of the bright glass, the tanks the site's
@@ -119,7 +119,7 @@ function makeSounds() {
   }
 }
 
-const AIM_REACH = 6                   // squares: how far from your tank the crosshair goes
+const AIM_REACH = 9                   // squares: how far from your tank the crosshair goes
 const AIM_DOTS = 12                   // the dots from the barrel to the crosshair
 const STICK = 52                     // px: how far a thumb pushes a stick to its full
 const AIMED = 16                      // px the aiming thumb moves before it is aiming, not tapping
@@ -252,7 +252,7 @@ export default function TanksGame() {
     // --- the game around the rules: rounds, lives, and what is shown ---
     const G = {
       phase: 'ready', round: 1, lives: LIVES, timer: 0, extra: false, kills: 0,
-      rows: R.layoutFor(1), world: null, was: null,
+      rows: R.arenaFor(1), world: null, was: null,
     }
     G.world = R.newRound(G.rows)
     game.current = G
@@ -275,7 +275,7 @@ export default function TanksGame() {
     })
     const begin = (round, fresh) => {
       G.round = round
-      if (fresh) G.rows = R.layoutFor(round)
+      if (fresh) G.rows = R.arenaFor(round)
       G.world = R.newRound(G.rows, fresh ? new Set() : G.world.down)
       G.phase = 'intro'
       G.timer = 2
@@ -619,16 +619,13 @@ export default function TanksGame() {
         ctx.beginPath(); ctx.arc(m.x, m.y, 0.3, 0, Math.PI * 2); ctx.fill()
       }
     }
-    // A shell, flying low over the floor, its shadow just under it: low
-    // enough that where it is drawn is where it is on the floor, which is
-    // what it hits by (a shell up at the barrels' height looked to pass
-    // over tanks it was about to hit)
-    const SHELL_Z = 0.1
+    // A shell, flying at the height of the barrels, its shadow on the floor
+    const SHELL_Z = 0.38
     const drawShell = (s) => {
       const a = Math.atan2(s.vy, s.vx)
       plane(0)
       ctx.fillStyle = rgba(pal.shadow, 0.28)
-      ctx.beginPath(); ctx.ellipse(s.x + 0.025, s.y + 0.04, 0.15, 0.07, a, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.ellipse(s.x + 0.06, s.y + 0.1, 0.15, 0.07, a, 0, Math.PI * 2); ctx.fill()
       plane(SHELL_Z)
       ctx.translate(s.x, s.y); ctx.rotate(a)
       if (s.fast) {
