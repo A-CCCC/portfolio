@@ -34,8 +34,12 @@ const TW = 200, TH = 100              // the bed
 const RAIL = 10                       // the glass round it, and the cushions
 const CUSHION = 3.2
 const R = 3.5                         // a ball's radius (bigger than a pool ball's, so the project in each can be made out)
-const CORNER = { r: 6.4, mouth: 7.4 } // a corner pocket, and how far along each rail its mouth runs
-const SIDE = { r: 5.6, mouth: 5.5 }   // a middle pocket
+// A corner pocket, and how far along each rail its mouth runs; then a middle
+// pocket. The mouths run on past the holes' edges by most of a ball, so a
+// ball that is mostly over the hole drops rather than coming back off the
+// cushion's end, and the holes are a little wider for it.
+const CORNER = { r: 7.1, mouth: 9.2 }
+const SIDE = { r: 6.2, mouth: 6.9 }
 const POCKETS = [
   { x: -1, y: -1, ...CORNER }, { x: TW / 2, y: -3.1, ...SIDE }, { x: TW + 1, y: -1, ...CORNER },
   { x: -1, y: TH + 1, ...CORNER }, { x: TW / 2, y: TH + 3.1, ...SIDE }, { x: TW + 1, y: TH + 1, ...CORNER },

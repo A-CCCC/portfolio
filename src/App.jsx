@@ -1,7 +1,7 @@
 // src/App.jsx
 import { Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import { page, preloadPages } from './lib-page'
+import { page, preloadLinked } from './lib-page'
 import Home from './pages/Home'
 import Navbar from './components/Navbar'
 import ScrollToTop from './components/ScrollToTop'
@@ -10,42 +10,43 @@ import ThemeToggle from './components/ThemeToggle'
 import SiteFooter from './components/SiteFooter'
 import Loads from './components/Loads'
 // The front page comes with the site; every other page is fetched when it is
-// needed, and all of them quietly once the first has settled (see lib-page).
-const About = page(() => import('./pages/About'))
-const Contact = page(() => import('./pages/Contact'))
-const Projects = page(() => import('./pages/Projects'))
-const ClashRoyale = page(() => import('./pages/projects/ClashRoyale'))
-const SkeletonBarrel = page(() => import('./pages/projects/SkeletonBarrel'))
-const ElixirCollector = page(() => import('./pages/projects/ElixirCollector'))
-const CannonCart = page(() => import('./pages/projects/CannonCart'))
-const Mortar = page(() => import('./pages/projects/Mortar'))
-const Halloween = page(() => import('./pages/projects/Halloween'))
-const DarthVader = page(() => import('./pages/projects/halloween/DarthVader'))
-const Stormtrooper = page(() => import('./pages/projects/halloween/Stormtrooper'))
-const ScoutTrooper = page(() => import('./pages/projects/halloween/ScoutTrooper'))
-const Electrobinoculars = page(() => import('./pages/projects/halloween/Electrobinoculars'))
-const Lightsaber = page(() => import('./pages/projects/halloween/Lightsaber'))
-const Minecraft = page(() => import('./pages/projects/halloween/Minecraft'))
-const Misc = page(() => import('./pages/projects/Misc'))
-const RCCarRepair = page(() => import('./pages/projects/misc/RCCarRepair'))
-const MothTrap = page(() => import('./pages/solutions/convenience/MothTrap'))
-const Solutions = page(() => import('./pages/Solutions'))
-const Accessibility = page(() => import('./pages/solutions/Accessibility'))
-const WheelchairStorage = page(() => import('./pages/solutions/accessibility/WheelchairStorage'))
-const SmartKinesiologyTape = page(() => import('./pages/solutions/accessibility/SmartKinesiologyTape'))
-const Convenience = page(() => import('./pages/solutions/Convenience'))
-const BackupCameraWiper = page(() => import('./pages/solutions/convenience/BackupCameraWiper'))
-const ModularCarContainer = page(() => import('./pages/solutions/convenience/ModularCarContainer'))
-const SunglassesHolder = page(() => import('./pages/solutions/convenience/SunglassesHolder'))
-const CarKeyHolder = page(() => import('./pages/solutions/convenience/CarKeyHolder'))
-const KetchupExtruder = page(() => import('./pages/solutions/convenience/KetchupExtruder'))
+// needed, or ahead of time once a link to it is on the page (see lib-page).
+// Each is given the addresses it is shown at, for the links that lead there.
+const About = page(() => import('./pages/About'), '/about')
+const Contact = page(() => import('./pages/Contact'), '/contact', '/services')
+const Projects = page(() => import('./pages/Projects'), '/projects')
+const ClashRoyale = page(() => import('./pages/projects/ClashRoyale'), '/projects/clash-royale')
+const SkeletonBarrel = page(() => import('./pages/projects/SkeletonBarrel'), '/projects/clash-royale/skeleton-barrel')
+const ElixirCollector = page(() => import('./pages/projects/ElixirCollector'), '/projects/clash-royale/elixir-collector')
+const CannonCart = page(() => import('./pages/projects/CannonCart'), '/projects/clash-royale/cannon-cart')
+const Mortar = page(() => import('./pages/projects/Mortar'), '/projects/clash-royale/mortar')
+const Halloween = page(() => import('./pages/projects/Halloween'), '/projects/halloween')
+const DarthVader = page(() => import('./pages/projects/halloween/DarthVader'), '/projects/halloween/darth-vader')
+const Stormtrooper = page(() => import('./pages/projects/halloween/Stormtrooper'), '/projects/halloween/stormtrooper')
+const ScoutTrooper = page(() => import('./pages/projects/halloween/ScoutTrooper'), '/projects/halloween/scout-trooper')
+const Electrobinoculars = page(() => import('./pages/projects/halloween/Electrobinoculars'), '/projects/halloween/electrobinoculars')
+const Lightsaber = page(() => import('./pages/projects/halloween/Lightsaber'), '/projects/halloween/lightsaber')
+const Minecraft = page(() => import('./pages/projects/halloween/Minecraft'), '/projects/halloween/minecraft')
+const Misc = page(() => import('./pages/projects/Misc'), '/projects/misc')
+const RCCarRepair = page(() => import('./pages/projects/misc/RCCarRepair'), '/projects/misc/rc-car-repair')
+const MothTrap = page(() => import('./pages/solutions/convenience/MothTrap'), '/solutions/convenience/moth-trap')
+const Solutions = page(() => import('./pages/Solutions'), '/solutions')
+const Accessibility = page(() => import('./pages/solutions/Accessibility'), '/solutions/accessibility')
+const WheelchairStorage = page(() => import('./pages/solutions/accessibility/WheelchairStorage'), '/solutions/accessibility/wheelchair-storage')
+const SmartKinesiologyTape = page(() => import('./pages/solutions/accessibility/SmartKinesiologyTape'), '/solutions/accessibility/smart-kinesiology-tape')
+const Convenience = page(() => import('./pages/solutions/Convenience'), '/solutions/convenience')
+const BackupCameraWiper = page(() => import('./pages/solutions/convenience/BackupCameraWiper'), '/solutions/convenience/backup-camera-wiper')
+const ModularCarContainer = page(() => import('./pages/solutions/convenience/ModularCarContainer'), '/solutions/convenience/modular-car-container')
+const SunglassesHolder = page(() => import('./pages/solutions/convenience/SunglassesHolder'), '/solutions/convenience/sunglasses-holder')
+const CarKeyHolder = page(() => import('./pages/solutions/convenience/CarKeyHolder'), '/solutions/convenience/car-key-holder')
+const KetchupExtruder = page(() => import('./pages/solutions/convenience/KetchupExtruder'), '/solutions/convenience/ketchup-extruder')
 const NotFound = page(() => import('./pages/NotFound'))
 // Not in the navbar: easter eggs for anyone who finds them.
-const Minigames = page(() => import('./pages/Minigames'))
-const LogRunner = page(() => import('./components/LogRunner'))
-const BarrelDrop = page(() => import('./components/BarrelDrop'))
-const SnakeGame = page(() => import('./components/SnakeGame'))
-const TanksGame = page(() => import('./components/TanksGame'))
+const Minigames = page(() => import('./pages/Minigames'), '/minigames')
+const LogRunner = page(() => import('./components/LogRunner'), '/log')
+const BarrelDrop = page(() => import('./components/BarrelDrop'), '/barrel')
+const SnakeGame = page(() => import('./components/SnakeGame'), '/snake')
+const TanksGame = page(() => import('./components/TanksGame'), '/tanks')
 const Loading = page(() => import('./pages/Loading'))
 
 // The router's navigate, for the page transitions (page-sweep.js), which
@@ -58,7 +59,7 @@ function ShareNavigate() {
 }
 
 export default function App() {
-  useEffect(() => { preloadPages() }, [])
+  useEffect(() => { preloadLinked() }, [])
   // Under a subfolder, /solutions is really /Portfolio/solutions. Vite puts the
   // subfolder in BASE_URL at build time and the router takes it from there; at a
   // domain root it is '/' and nothing changes.
