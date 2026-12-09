@@ -7,7 +7,7 @@ import Snowfall from './Snowfall'
 // Christmas a theme of its own: the dark page in the season's colours, with
 // snow falling, lights and canes on the boxes, and the hat on the circle
 const options = [
-  { value: 'christmas', Icon: TreePine, label: 'Christmas', fill: 'none' },
+  { value: 'christmas', Icon: TreePine, label: 'Holiday mode', fill: 'none' },
   { value: 'auto',  symbol: '◐',   label: 'Auto'  },
   { value: 'light', Icon: Sun,     label: 'Light', fill: 'currentColor' },
   { value: 'dark',  Icon: Moon,    label: 'Dark',  fill: 'none' },
@@ -54,6 +54,19 @@ const BRIM = 'M 5 33 Q 28 18 51 33'
 const BOBBLE = { x: 57.2, y: 31.5, r: 5.2 }
 const INK = '#3b0c15'           // the hat's outline, drawn as a cartoon's is
 
+// Someone here for the first time, in the holidays (mid November to early
+// January), is asked once whether they would like holiday mode: before
+// anything is kept here, so before this page has kept a theme either
+const ASKED_KEY = 'holiday-asked'
+const firstInSeason = (() => {
+  if (typeof window === 'undefined') return false
+  const now = new Date(), m = now.getMonth(), d = now.getDate()
+  const season = (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 6)
+  try {
+    return season && localStorage.getItem(STORE_KEY) === null && localStorage.getItem(OLD_FESTIVE_KEY) === null && localStorage.getItem(ASKED_KEY) === null
+  } catch { return false }
+})()
+
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(savedTheme)
   const festive = theme === 'christmas'
@@ -65,6 +78,18 @@ export default function ThemeToggle() {
   const [chosen, setChosen] = useState(false)
   const [hoverIndex, setHoverIndex] = useState(null)
   const [circleHover, setCircleHover] = useState(false)
+  // the first-visit question (above), a moment after the page has opened
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    if (!firstInSeason) return undefined
+    const timer = setTimeout(() => setAsking(true), 2600)
+    return () => clearTimeout(timer)
+  }, [])
+  const answer = (yes) => {
+    setAsking(false)
+    try { localStorage.setItem(ASKED_KEY, '1') } catch { /* asked again next time */ }
+    if (yes) { setChosen(true); choose('christmas') }
+  }
 
   useEffect(() => {
     wear(theme)
@@ -133,6 +158,19 @@ export default function ThemeToggle() {
   const current = options.find((o) => o.value === theme)
 
   return (
+    <>
+    {asking && (
+      <div className="glass glass-vivid nav-glass holiday-ask" role="dialog" aria-label="Holiday mode">
+        <p className="holiday-ask-words">
+          <TreePine size={18} strokeWidth={2} aria-hidden="true" />
+          <span>Happy holidays! See the site in <b>holiday mode</b>?</span>
+        </p>
+        <div className="holiday-ask-choices">
+          <button type="button" className="holiday-ask-yes" onClick={() => answer(true)}>Holiday mode</button>
+          <button type="button" className="holiday-ask-no" onClick={() => answer(false)}>Not now</button>
+        </div>
+      </div>
+    )}
     <div
       className={`theme-switch${tucked && !open ? ' theme-tucked' : ''}`}
       onMouseEnter={() => setOpen(true)}
@@ -239,7 +277,7 @@ export default function ThemeToggle() {
           {options.map((option, index) => (
             <button
               key={option.value}
-              onClick={() => { if (option.value !== theme) setChosen(true); choose(option.value); setOpen(false) }}
+              onClick={() => { if (asking) answer(false); if (option.value !== theme) setChosen(true); choose(option.value); setOpen(false) }}
               onMouseEnter={() => setHoverIndex(index)}
               aria-label={option.label}
               className="theme-option"
@@ -269,5 +307,6 @@ export default function ThemeToggle() {
         </div>
       )}
     </div>
+    </>
   )
 }

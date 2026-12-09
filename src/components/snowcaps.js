@@ -10,7 +10,7 @@
 // above, over its edge. Laid on as an element of its own in each box, put back
 // if the page drops it, and all taken away when Christmas is turned off.
 
-import { cane, TALL } from './candycane'
+import { cane, TALL, CROOK } from './candycane'
 
 const BOXES = '.about-panel, .text-panel, .shop-card, .carousel-card, .text-chip, .contact-panel, .site-footer'
 const H = 12            // the drift's drawing, px tall
@@ -96,7 +96,8 @@ function cap(el, dark) {
   // stand clear of it)
   let above = el, prev = null
   for (let i = 0; i < 4 && above && !(prev = above.previousElementSibling); i += 1) above = above.parentElement
-  if (prev) {
+  // (the footer's stand over the page's own foot, which is wallpaper)
+  if (prev && !open) {
     const me = el.getBoundingClientRect(), it = prev.getBoundingClientRect()
     // (what is above it, that is, not beside it)
     const over = it.height > 0 && it.bottom <= me.top + 2 && it.right > me.left && it.left < me.right
@@ -104,19 +105,24 @@ function cap(el, dark) {
   }
   const across = w - inset * 2
   const near = Math.random() < 0.5
+  // (each its own height; on the footer one large one toward either end,
+  // leaning in a little)
+  const side = w >= 700 ? 0.1 : 0.18
   const stood = open
-    ? [[0.86, -9, true], [0.93, 10, false]]
-    : [[near ? 0.28 + Math.random() * 0.1 : 0.62 + Math.random() * 0.1, (near ? -1 : 1) * (6 + Math.random() * 6), near]]
-  for (const [at, turn, flip] of stood) {
-    // (each its own height)
-    const size = 0.95 + Math.random() * 0.5, rad = (turn * Math.PI) / 180
+    ? [[side, 6, false, 2.5 + Math.random() * 0.2], [1 - side, -6, true, 2.5 + Math.random() * 0.2]]
+    : [[near ? 0.28 + Math.random() * 0.1 : 0.62 + Math.random() * 0.1, (near ? -1 : 1) * (6 + Math.random() * 6), near, 0.95 + Math.random() * 0.5]]
+  for (const [at, turn, flip, size] of stood) {
+    const rad = (turn * Math.PI) / 180, high = Math.max(CANE_H, Math.ceil(TALL * size + 10))
+    // the picture wide enough for the whole crook however the cane leans
+    const half = Math.ceil(TALL * size * Math.abs(Math.sin(rad)) + CROOK * 2 * size + 8)
     // the foot at the middle of the picture's bottom, the cane turned about it
-    const x = 30 + TALL * size * Math.sin(rad), y = CANE_H - TALL * size * Math.cos(rad)
+    const x = half + TALL * size * Math.sin(rad), y = high - TALL * size * Math.cos(rad)
     const holder = document.createElement('span')
     holder.className = 'snowcap-cane'
     holder.setAttribute('aria-hidden', 'true')
-    holder.style.left = `${(inset + at * across - 30).toFixed(1)}px`
-    holder.innerHTML = `<svg width="60" height="${CANE_H}" viewBox="0 0 60 ${CANE_H}">${cane(x, y, { turn, size, flip })}</svg>`
+    holder.style.left = `${(inset + at * across - half).toFixed(1)}px`
+    holder.style.height = `${high}px`
+    holder.innerHTML = `<svg width="${half * 2}" height="${high}" viewBox="0 0 ${half * 2} ${high}">${cane(x, y, { turn, size, flip })}</svg>`
     el.appendChild(holder)
   }
 }
@@ -144,7 +150,7 @@ export function watchSnowcaps() {
   new MutationObserver((changes) => {
     if (!festive() && !document.querySelector('.snowcap')) return
     // (not for the drifts' own coming and going, nor the lights')
-    if (changes.every((c) => [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('snowcap') || n.classList?.contains('snowcap-cane') || n.classList?.contains('xmas-lights')))) return
+    if (changes.every((c) => [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('snowcap') || n.classList?.contains('snowcap-cane') || n.classList?.contains('snowcap-bauble') || n.classList?.contains('xmas-lights')))) return
     soon()
   }).observe(document.body, { childList: true, subtree: true })
   new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-festive', 'data-theme'] })

@@ -73,7 +73,7 @@ export function watchXmasTitles() {
   new MutationObserver((changes) => {
     if (!festive() && !document.querySelector('.xmas-title')) return
     // (not for its own copies coming and going)
-    if (changes.every((c) => c.type === 'childList' && (c.target.closest?.('.xmas-title') || [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('xmas-title'))))) return
+    if (changes.every((c) => c.type === 'childList' && (c.target.closest?.('.xmas-title') || [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('xmas-title') || n.classList?.contains('snowcap-bauble'))))) return
     soon()
   }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-text'] })
   new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-festive'] })

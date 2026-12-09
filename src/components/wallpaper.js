@@ -252,17 +252,209 @@ const SHADOWS = false
 // where neither covers it: the sideways move is what clears the slopes, and
 // it is more to one side than the other, as wind leaves snow lying deeper on
 // one side of a thing. (No line of shade where the snow meets the colour: it
-// read as a grey rule under every fall.) Not the same on every shape: anything from a dusting to a deep fall. Chosen
+// read as a grey rule under every fall.) Much the same on every shape, a little more or less: an even fall. Chosen
 // by the shape and the pattern, not at random each time, so the page and
 // the glass seeing it through agree. In pattern units (a page is 400
 // across).
 const snowFor = (pat, k) => {
   const salt = k * 7919 + (pat.mirror ? 31 : 0) + (pat.shapes === THIRD ? 1013 : 0)
   const rand = (i) => { const v = Math.sin(salt * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v) }
-  const deep = 1.1 + rand(2) * 4.6
-  // the steepest slope it lies on, each side: the sideways move against the depth
-  const left = deep * (0.9 + rand(3) * 1.6), right = deep * (0.9 + rand(4) * 1.6)
+  const deep = 2.6 + rand(2) * 1.4
+  // the steepest slope it lies on, each side: the sideways move against the
+  // depth (small, so it thins gently down a slope and is gone only past
+  // about 55 degrees, a little sooner on one side than the other)
+  const left = deep * (0.55 + rand(3) * 0.2), right = deep * (0.55 + rand(4) * 0.2)
   return [[right, deep], [-left, deep]]
+}
+
+// WHERE SHAPES MEET, the snow gathers, as it does against a wall in a field:
+// where one shape's edge comes down onto the snowy top of a shape behind it,
+// a drift lies along the top against that edge, deepest at the edge — its
+// top meeting the edge nearly level — rounding over in a soft shoulder and
+// running out in a long smooth tail into the snow on the top. Never on a
+// top too steep for snow to lie on, and never where the edge is too low to
+// hold a drift back (there it would sit on the shape as a lump).
+//
+// Found by drawing each shape's silhouette into a canvas (in pattern units,
+// on a grid fixed to the pattern so every window onto it finds the same),
+// finding where the nearer shape's outline touches the farther one's top,
+// fitting that top as a smooth curve on the open side, and laying the drift
+// on it as a curve of its own: nothing of it traced from pixels. Each drift
+// is drawn just under the nearer shape, which covers its end against it.
+const DRIFT_S = 0.5               // the canvas's pixels to a pattern unit
+const DRIFT_H = 7                 // the deepest a drift gets, in pattern units
+const DRIFT_STEEP = 0.55          // the steepest top snow drifts on (rise over run)
+let driftCanvas = null
+const driftCache = new Map()
+
+// the copies of a shape that land in a window, as scene() lays them
+function copiesOf(host, s, x, y, w, h) {
+  const pat = host.__pattern
+  const r0 = Math.floor((y - 300) / DEEP), r1 = Math.floor((y + h + 300) / DEEP)
+  const rows = []
+  for (let r = r0; r <= r1; r += 1) rows.push(r * DEEP)
+  const sx0 = pat.mirror ? W - (x + w) : x, sx1 = sx0 + w
+  const out = []
+  const put = (d, across, flip) => { for (const dy of rows) for (const dx of across) out.push({ d, dx, dy, flip }) }
+  if (s.hero) bands.forEach((b) => put(heroPath(pat.hero, b, host.__unit, host.__fs, x - 20, x + w + 20), [0], false))
+  else if (s.band) put(bandPath(s.band, sx0 - 20, sx1 + 20), [0], pat.mirror)
+  else put(s.d, [-WIDE, 0, WIDE], pat.mirror)
+  return out
+}
+
+// least squares: y = a + b t + c t² through [t, y] points
+function fit2(pts) {
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0
+  for (const [t, y] of pts) { const t2 = t * t; s0 += 1; s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2; y0 += y; y1 += y * t; y2 += y * t2 }
+  const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])
+  const A = [s0, s1, s2, s1, s2, s3, s2, s3, s4], D = det(A)
+  if (Math.abs(D) < 1e-9) return null
+  const a = det([y0, s1, s2, y1, s2, s3, y2, s3, s4]) / D
+  const b = det([s0, y0, s2, s1, y1, s3, s2, y2, s4]) / D
+  const c = det([s0, s1, y0, s1, s2, y1, s2, s3, y2]) / D
+  return (t) => a + b * t + c * t * t
+}
+
+// The drifts in a window, for each shape the outline of those drawn under it
+function driftsIn(host, x, y, w, h) {
+  if (typeof document === 'undefined') return null
+  const pat = host.__pattern
+  const S = DRIFT_S
+  const HP = DRIFT_H * S, LP = DRIFT_H * 8 * S       // depth and tail, px
+  const M = DRIFT_H * 10 + 4
+  // the canvas's window, on a grid fixed to the pattern
+  const X0 = Math.floor((x - M) / 2) * 2, Y0 = Math.floor((y - M) / 2) * 2
+  const RW = Math.ceil((x + w + M - X0) * S), RH = Math.ceil((y + h + M - Y0) * S)
+  const key = [PATTERNS.indexOf(pat), pat.shapes.length, X0, Y0, RW, RH, host.__unit, host.__fs,
+    bands.map((b) => [b.y, b.h, b.w, b.c].map((v) => v.toFixed(2)).join(',')).join(';')].join('|')
+  if (driftCache.has(key)) return driftCache.get(key)
+  if (RW * RH > 4e6) return null
+  driftCanvas = driftCanvas || document.createElement('canvas')
+  driftCanvas.width = RW; driftCanvas.height = RH
+  const ctx = driftCanvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  // each shape's silhouette, as coverage (0–255)
+  const cover = pat.shapes.map((s) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, RW, RH)
+    ctx.fillStyle = '#000'
+    for (const c of copiesOf(host, s, X0, Y0, RW / S, RH / S)) {
+      ctx.setTransform(S, 0, 0, S, -X0 * S, -Y0 * S)
+      if (c.flip) ctx.transform(-1, 0, 0, 1, W, 0)
+      ctx.translate(c.dx, c.dy)
+      ctx.fill(new Path2D(c.d))
+    }
+    const px = ctx.getImageData(0, 0, RW, RH).data
+    const m = new Uint8Array(RW * RH)
+    for (let i = 0, j = 3; i < m.length; i += 1, j += 4) m[i] = px[j]
+    return m
+  })
+  const inside = (m, i, j) => i >= 0 && j >= 0 && i < RW && j < RH && m[j * RW + i] > 127
+  // the top of a shape in column i near row j (to within a few rows), to a
+  // fraction of a pixel; null if there is none there
+  const topOf = (m, i, j) => {
+    if (i < 0 || i >= RW) return null
+    let r = Math.round(j)
+    if (inside(m, i, r)) { let n = 0; while (inside(m, i, r - 1) && n < 8) { r -= 1; n += 1 } if (n >= 8) return null }
+    else { let n = 0; while (!inside(m, i, r) && n < 8) { r += 1; n += 1 } if (n >= 8) return null }
+    if (r < 1) return null
+    return r + 1 - (m[r * RW + i] + m[(r - 1) * RW + i]) / 255
+  }
+  const paths = pat.shapes.map(() => '')
+  // each shape's tops, column by column: the rows where it begins under sky
+  const tops = cover.map((m) => {
+    const out = []
+    for (let i = 0; i < RW; i += 1) {
+      const col = []
+      for (let j = 1; j < RH; j += 1) if (inside(m, i, j) && !inside(m, i, j - 1)) col.push(j)
+      out.push(col)
+    }
+    return out
+  })
+  const U = (i) => X0 + i / S, V = (j) => Y0 + j / S
+  for (let F = 1; F < cover.length; F += 1) {
+    for (let B = 0; B < F; B += 1) {
+      const mF = cover[F], mB = cover[B]
+      // follow the farther shape's tops column by column for where the
+      // nearer one starts or stops sitting on them: there an edge of it
+      // stands on the top, the open side away from it
+      const found = []
+      for (let i = 2; i < RW - 3; i += 1) {
+        for (const j of tops[B][i]) {
+          const k = tops[B][i + 1].find((j2) => Math.abs(j2 - j) <= 3)
+          if (k === undefined) continue
+          const here = inside(mF, i, j - 1), next = inside(mF, i + 1, k - 1)
+          if (here === next) continue
+          const at = here ? [i + 1, k, 1] : [i, j, -1]
+          if (found.some(([di, dj]) => Math.abs(di - at[0]) < 12 && Math.abs(dj - at[1]) < 12)) continue
+          found.push(at)
+        }
+      }
+      for (const [i, j, s] of found) {
+        // the top on the open side, followed while it is clear, snowable
+        // and nothing else lies on it
+        const pts = []
+        let yy = j
+        for (let d = 0; d <= LP + 2; d += 1) {
+          const c = i + s * d
+          const t = topOf(mB, c, yy)
+          // (only under open sky: none under a nearer shape's bulge)
+          if (t === null) break
+          let under = false
+          for (let r = Math.floor(t) - 1; r > Math.floor(t) - 80 && !under; r -= 2) if (inside(mF, c, r)) under = true
+          if (under) break
+          let blocked = false
+          // (a shape drawn between the two would be painted over; one
+          // drawn after covers the drift where it lies)
+          for (let k = B + 1; k < F && !blocked; k += 1) if (inside(cover[k], c, Math.floor(t) - 2)) blocked = true
+          if (blocked) break
+          if (pts.length > 2 && Math.abs(t - pts[pts.length - 3][1]) / 3 > DRIFT_STEEP) break
+          pts.push([d, t]); yy = t
+        }
+        if (pts.length < 10) continue
+        const top = fit2(pts)
+        if (!top) continue
+        const run = pts[pts.length - 1][0]
+        // too steep at the wall for snow to lie
+        if (Math.abs(top(1) - top(0)) > DRIFT_STEEP) continue
+        // the edge behind: how high it stands over the top, going back
+        // into it; the drift no deeper than it holds back
+        const rise = (k) => {
+          const c = i - s * k, base = top(-k)
+          let r = Math.floor(base) - 1, n = 0
+          while (inside(mF, c, r) && n < 60) { r -= 1; n += 1 }
+          return base - (r + 1)
+        }
+        const back = Math.ceil(HP * 1.4)
+        const deep = Math.min(HP, rise(back) * 0.75, rise(back) - 1.5, run / 6)
+        if (deep < 1.2) continue
+        // where back into the edge the drift's end is out of sight
+        let end = 1
+        while (end < back && rise(end) < deep + 1.5) end += 1
+        // (its end out of sight in the edge, or no drift)
+        if (rise(end) < deep + 1.5) continue
+        const tail = Math.min(LP, run, deep * 8)
+        // the drift: level against the edge, a rounded shoulder, a long
+        // tail (eased at both ends: no corner where it starts or ends)
+        const up = []
+        const n = Math.max(8, Math.round((tail + end) / 1.5))
+        for (let q = 0; q <= n; q += 1) {
+          const d = -end - 0.5 + (q / n) * (tail + end + 0.5)
+          const t = Math.max(0, d) / tail
+          const e = 1 - t * t * (3 - 2 * t)
+          up.push([U(i + 0.5 + s * d), V(top(d) - deep * e)])
+        }
+        const down = up.map(([X], q) => {
+          const d = -end - 0.5 + (q / n) * (tail + end + 0.5)
+          return [X, V(top(d) + 0.15)]
+        }).reverse()
+        paths[F] += `M ${fmt(up[1])}${smooth(up)} L ${fmt(down[1])}${smooth(down)} Z `
+      }
+    }
+  }
+  if (driftCache.size > 24) driftCache.clear()
+  driftCache.set(key, paths)
+  return paths
 }
 
 function scene(host, palette, x, y, w, h) {
@@ -275,7 +467,10 @@ function scene(host, palette, x, y, w, h) {
   // the rows of the pattern the window reaches (no shape reaches more than
   // a quarter of the depth past its own row)
   const r0 = Math.floor((y - 300) / DEEP), r1 = Math.floor((y + h + 300) / DEEP)
+  const drifts = palette.snow ? driftsIn(host, x, y, w, h) : null
   pat.shapes.forEach((s, k) => {
+    // (the snow gathered where this shape meets one drawn before it)
+    if (drifts && drifts[k]) body += `<path d='${drifts[k]}' fill='${palette.snow[0]}'/>`
     const [c0, c1] = palette[pat.colour(s.colour)]
     const [x1, y1, x2, y2] = s.dir
     if (s.band || s.hero) {

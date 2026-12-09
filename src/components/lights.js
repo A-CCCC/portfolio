@@ -110,7 +110,7 @@ export function watchLights() {
   new MutationObserver((changes) => {
     if (!festive() && !document.querySelector('.xmas-lights')) return
     // (not for the lights' own coming and going, nor the snow's)
-    if (changes.every((c) => [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('xmas-lights') || n.classList?.contains('snowcap') || n.classList?.contains('snowcap-cane')))) return
+    if (changes.every((c) => [...c.addedNodes, ...c.removedNodes].every((n) => n.classList?.contains('xmas-lights') || n.classList?.contains('snowcap') || n.classList?.contains('snowcap-cane') || n.classList?.contains('snowcap-bauble')))) return
     soon()
   }).observe(document.body, { childList: true, subtree: true })
   new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-festive'] })

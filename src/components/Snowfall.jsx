@@ -10,6 +10,10 @@
 // body rather than in the app, so a page changing (page-sweep.js, which
 // takes whatever is put in under the app's root to be the page coming) never
 // takes it for the next page.
+//
+// It falls over the page rather than over the screen: scrolled, the flakes
+// go by with the page and its wallpaper, as snow falling in front of a
+// house would, those carried off one edge coming back in at the other.
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -54,16 +58,20 @@ export default function Snowfall() {
     const themed = new MutationObserver(() => { dark = isDark() })
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
-    let raf = 0, last = performance.now()
+    let raf = 0, last = performance.now(), was = window.scrollY
     const frame = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
+      // the page scrolled since: the flakes carried with it
+      const moved = window.scrollY - was
+      was = window.scrollY
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
       const t = now / 1000
       for (const f of flakes) {
-        f.y += f.v * dt
+        f.y += f.v * dt - moved
         if (f.y > h + 10) Object.assign(f, flake(false))
+        else if (f.y < -12) { f.y += h + 20; f.x = Math.random() * w }
         const x = f.x + Math.sin(t * f.rate + f.phase) * f.sway
         if (!dark) {
           // a faint shade under it, so white shows on cream

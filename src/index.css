@@ -3812,6 +3812,55 @@ html.theme-snap .glass.nav-glass.theme-orb {
   --band-lg-cast: rgba(220, 70, 82, 0.13);
 }
 
+/* The first visit in the holidays: a card above the theme switch asking
+   whether to see the site in holiday mode (ThemeToggle.jsx) */
+.holiday-ask {
+  position: fixed;
+  left: 24px;
+  bottom: 84px;
+  z-index: 201;
+  width: min(280px, calc(100vw - 48px));
+  padding: 14px 16px 14px;
+  border-radius: 20px;
+  font-family: system-ui;
+  color: var(--text);
+  animation: holiday-ask-in 0.42s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+.holiday-ask-words {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.holiday-ask-words svg { flex: none; margin-top: 1px; color: #2fb36c; }
+.holiday-ask-choices { display: flex; gap: 8px; }
+.holiday-ask-choices button {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 999px;
+  font: 600 0.88rem system-ui;
+  cursor: pointer;
+}
+.holiday-ask-yes {
+  border: none;
+  color: #fff;
+  background: linear-gradient(160deg, #e8354b, #b51c33);
+  box-shadow: 0 4px 12px -4px rgba(181, 28, 51, 0.6);
+}
+.holiday-ask-yes:hover { filter: brightness(1.08); }
+.holiday-ask-no {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: transparent;
+}
+.holiday-ask-no:hover { background: var(--hover); }
+@keyframes holiday-ask-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) { .holiday-ask { animation: none; } }
+
 /* the hat, worn: its brim across the top of the circle and past both its
    edges, the cap above and its tip hanging down the right, the whole of it
    leaning a little to the right about the circle's middle, as a Santa hat
@@ -3865,6 +3914,18 @@ html.theme-snap .glass.nav-glass.theme-orb {
   z-index: 2;
 }
 .snowcap-cane svg { display: block; }
+/* ornaments hung inside a panel from its top edge, where nothing of the
+   panel's is (baubles.js) */
+.snowcap-bauble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  line-height: 0;
+  z-index: 1;
+}
+.snowcap-bauble svg { display: block; overflow: visible; }
+.pool-playing .snowcap-bauble { display: none; }
 :root[data-festive='christmas'] .carousel-card { overflow: visible !important; }
 
 /* the strings of lights at Christmas (lights.js), hung along the tops of

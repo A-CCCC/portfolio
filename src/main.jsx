@@ -53,6 +53,8 @@ import('./components/glass-titles').then((m) => m.startGlassTitles()).catch(() =
 import('./components/snowcaps').then((m) => m.watchSnowcaps()).catch(() => {})
 // and strings of lights hung on them (see components/lights.js)
 import('./components/lights').then((m) => m.watchLights()).catch(() => {})
+// and ornaments hung inside the panels where there is room (see components/baubles.js)
+import('./components/baubles').then((m) => m.watchBaubles()).catch(() => {})
 // and the big titles in festive colours (see components/xmas-titles.js)
 import('./components/xmas-titles').then((m) => m.watchXmasTitles()).catch(() => {})
 // The lens behind the navbar's menus (see index.html) is an SVG filter in a
