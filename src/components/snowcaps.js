@@ -180,11 +180,15 @@ function canes(el) {
   // (each its own height; on the footer one large one toward either end,
   // leaning in a little; chosen once for the box, so standing them again
   // stands the same ones)
-  const side = w >= 700 ? 0.1 : 0.18
+  const side = w >= 700 ? 0.1 : 0.13
+  // (the footer's in proportion to the page: as large on a phone as on a
+  // computer, the pair of them took up two thirds of its width, the town
+  // between them a church and a house)
+  const big = Math.max(2.5, Math.min(BIG, 2.5 + ((w - 360) * (BIG - 2.5)) / 340))
   const draw = el.__canes || (el.__canes = [Math.random(), Math.random(), Math.random(), Math.random(), Math.random()])
   const near = draw[0] < 0.5
   const stood = open
-    ? [[side, 6, false, BIG + draw[1] * 0.3], [1 - side, -6, true, BIG + draw[2] * 0.3]]
+    ? [[side, 6, false, big + draw[1] * 0.3], [1 - side, -6, true, big + draw[2] * 0.3]]
     : [[near ? 0.28 + draw[1] * 0.1 : 0.62 + draw[1] * 0.1, (near ? -1 : 1) * (6 + draw[2] * 6), near, 0.95 + draw[3] * 0.5]]
   const box = el.getBoundingClientRect()
   for (const stand of stood) {

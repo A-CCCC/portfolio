@@ -152,6 +152,11 @@ export default function WheelchairStorage() {
         alignItems: 'center',
         justifyContent: 'flex-start',
         padding: `${HERO_TOP} 24px 0`,
+        // Over the panel pulled up into it (SECTION_PULL): on a phone the
+        // title and the line under it wrap far enough down to meet it, and
+        // the line's second half went under the panel's wallpaper
+        position: 'relative',
+        zIndex: 1,
       }}>
         <h1 className="glass-title" data-text="Wheelchair Storage" style={{
           fontSize: TYPE.pageTitle,

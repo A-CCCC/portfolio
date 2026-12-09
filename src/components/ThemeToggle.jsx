@@ -54,16 +54,17 @@ const BRIM = 'M 5 33 Q 28 18 51 33'
 const BOBBLE = { x: 57.2, y: 31.5, r: 5.2 }
 const INK = '#3b0c15'           // the hat's outline, drawn as a cartoon's is
 
-// Someone here for the first time, in the holidays (mid November to early
-// January), is asked once whether they would like holiday mode: before
-// anything is kept here, so before this page has kept a theme either
+// Anyone here in the holidays (mid November to early January) not yet in
+// holiday mode is asked once whether they would like it — whether or not
+// they have been before: every visit keeps its theme (auto, at the least),
+// so asking only those with none kept asked no one who had ever been
 const ASKED_KEY = 'holiday-asked'
 const firstInSeason = (() => {
   if (typeof window === 'undefined') return false
   const now = new Date(), m = now.getMonth(), d = now.getDate()
   const season = (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 6)
   try {
-    return season && localStorage.getItem(STORE_KEY) === null && localStorage.getItem(OLD_FESTIVE_KEY) === null && localStorage.getItem(ASKED_KEY) === null
+    return season && localStorage.getItem(ASKED_KEY) === null && savedTheme() !== 'christmas'
   } catch { return false }
 })()
 

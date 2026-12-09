@@ -854,6 +854,39 @@ function lockStill(host) {
   box.style.setProperty('--lock-past', `${Math.max(0, past)}px`)
   if (!zone) holdBands(host, foot)
 }
+// THE FOOT OF THE SCREEN ON AN IPHONE. Safari there (iOS 26) does not draw
+// what is pinned to the screen behind its toolbar at the foot: it shows the
+// page itself there instead, scrolling on — under a pinned panel, its
+// section's own wallpaper, and under the home page's held layer, the page's,
+// which nothing else ever shows. So there the wallpaper is laid as the row
+// the held stretch ends on (at the foot of the screen with the toolbar
+// showing), drawn on down: the same all the way down, it looks still
+// however far it scrolls (.wall-smear). Each its own drawing of a sliver of
+// the row, repeated down; never seen anywhere else.
+const SLIVER = 0.25               // px of the row, drawn a pixel tall
+function smearUnder(host) {
+  const S = screenHeight()
+  const hr = host.getBoundingClientRect()
+  const lay = (parent, y, before) => {
+    let el = parent.querySelector(':scope > .wall-smear')
+    if (!el) {
+      el = document.createElement('div')
+      el.className = 'wall-smear'
+      el.setAttribute('aria-hidden', 'true')
+      // (first, under the panel; it paints before what comes after it)
+      if (before) parent.insertBefore(el, parent.firstChild)
+      else parent.appendChild(el)
+    }
+    const w = parent.offsetWidth, x = parent.getBoundingClientRect().left - hr.left
+    for (const dark of [false, true]) {
+      const svg = wallRegion(host, x, y, w, SLIVER, w, 1, dark)
+      if (svg) el.style.setProperty(dark ? '--smear-dark' : '--smear-light', `url("${svg}")`)
+    }
+  }
+  for (const h of host.__holds || []) lay(h.panel.parentElement, h.top + S, true)
+  const zone = host.querySelector('.wall-lock-zone')
+  if (zone && host.__lockTop != null) lay(zone, host.__lockTop + S, false)
+}
 // The hubs' inverted bands paint the wallpaper again for themselves, in the
 // other theme's colours, and that copy has to be held as well. Each gets a
 // layer of its own like the page's: pinned to the screen from the moment
@@ -951,6 +984,7 @@ function paper(host) {
     wear(host, drawn(host))
     holdStill(host)
     lockStill(host)
+    smearUnder(host)
   }
 }
 

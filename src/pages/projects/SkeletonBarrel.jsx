@@ -119,10 +119,13 @@ export default function SkeletonBarrel() {
     for (let el = image; el && el !== panel; el = el.offsetParent) left += el.offsetLeft
     const width = image.offsetWidth
     if (!width) return
-    const onScreen = (panel.clientWidth - left) / width
+    // (on a phone the model is cut at the screen's edge, not the panel's: the
+    // panel's margin there is on screen too)
+    const past = phone ? parseFloat(getComputedStyle(panel.parentElement).paddingRight) || 0 : 0
+    const onScreen = (panel.clientWidth + past - left) / width
     const step = Math.round((onScreen - ENTRY_BASE) / ENTRY_STEP)
     setStartFrame(Math.max(1, ENTRY_FRAME[Math.max(0, Math.min(ENTRY_FRAME.length - 1, step))] - ENTRY_MARGIN))
-  }, [box])
+  }, [box, phone])
 
   const [sectionRef, frameRef, scrubProgress] =
     useScrollFrames(TOTAL_FRAMES - startFrame + 1, startFrame)
@@ -225,8 +228,12 @@ export default function SkeletonBarrel() {
             // Its own window onto the animation: the model runs off the right of
             // it, and is cut there rather than at the edge of the page. The
             // negative margin takes that edge out to the window's own, so the
-            // overhang still reaches the side of the screen.
-            overflow: 'hidden',
+            // overhang still reaches the side of the screen. On a phone the
+            // model is fitted inside it, top to bottom, and only runs off to
+            // the right as it rolls in, so it is left to the panel round it to
+            // cut, at the screen's edge: cut here, it was cut off in a hard line
+            // a margin short of the side of the screen.
+            overflow: phone ? 'visible' : 'hidden',
             marginRight: phone ? 0 : -64,
           }}>
             {/* Stands in for the original uncropped 1920x1080 frame box. The

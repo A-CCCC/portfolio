@@ -9,7 +9,7 @@
 //
 // `progress` is still state, because the scroll hint fades on it, but it is only
 // published when it has moved enough to matter.
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { settled } from '../components/pin-ease'
 import { screenHeight } from '../components/screen-height'
 
@@ -20,7 +20,13 @@ export default function useScrollFrames(frameCount, startFrame = 1) {
   const frameRef = useRef(startFrame)
   const [progress, setProgress] = useState(0)
 
-  useEffect(() => {
+  // A layout effect, so that it is listening to the scroll before whatever
+  // draws the frames is (ScrubFrames listens from an ordinary effect, which
+  // runs after this one): the frame is worked out, then drawn, in the same
+  // event. Listening after it, the canvas drew the frame of the scroll before
+  // — a frame behind while scrolling, and after a jump (coming back to a page
+  // part-way down) the old frame held until the page was scrolled again.
+  useLayoutEffect(() => {
     frameRef.current = startFrame
     let told = -1
 

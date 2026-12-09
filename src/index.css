@@ -850,6 +850,14 @@ h1.glass-title { width: fit-content; margin-left: auto; margin-right: auto; line
 /* A bubble being carried (bubble-toss.js): held in the hand, and nothing on
    the page selected as it is dragged across it */
 .bubble-tossing, .bubble-tossing * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+/* a finger on a bubble picks it up rather than scrolling the page
+   (bubble-toss.js), and held there does not bring up the link's own menu */
+.glass.bubble {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 @media (prefers-reduced-motion: reduce) { .bubble-spot:hover { scale: 1; } }
 .lg-gl .glass.bubble:hover img { transform: scale(1.07); }
 /* An icon in place of a model (the games' bubble) is drawn by the page, not
@@ -2592,13 +2600,15 @@ canvas {
   }
 }
 
-/* PHONE — the caption over the wheelchair render.
-   It is placed in the opening of the U the model makes, as a share of the
-   render's own width, so on a phone the opening is a couple of hundred pixels
-   across while the type was still set from the window. Sized from the window
-   here too, which keeps it in proportion to the thing it sits inside. */
-@media (max-width: 700px) {
-  .slide-caption { font-size: 3.7vw !important; }
+/* The caption over the wheelchair render. It is placed in the opening of
+   the U the model makes, as a share of the render's own width, so it is
+   sized from the render too — a seventeenth of its width, the render as
+   wide as the window allows (94vw) or as its height does (94vh at 1.84:1) —
+   and at most what the headings on the wallpaper are. Set from the window
+   alone, as those headings are, it ran to three lines over the model on a
+   phone, where the opening is a couple of hundred pixels across. */
+.wall-page h2.glass-title.slide-caption {
+  font-size: min(3.6rem, 5.6vw, 10.2vh) !important;
 }
 
 /* THE THEME SWITCH (ThemeToggle.jsx)
@@ -3237,6 +3247,30 @@ html.vt-bubble::view-transition-new(root) {
 /* (the footer over it, the layer reaching on under it to the end) */
 .site-footer { position: relative; }
 .wall-lock-zone:not([style]) .wall-lock { display: none; }
+/* The wallpaper under what is pinned, for the foot of an iPhone's screen
+   (wallpaper.js, THE FOOT OF THE SCREEN): from a screen down a pinned
+   section — under its panel, which comes first — or the home page's held
+   part, the row the held stretch ends on, repeated on down */
+.wall-smear {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--screen);
+  bottom: 0;
+  pointer-events: none;
+  background-image: var(--smear-light);
+  background-size: 100% 1px;
+  background-repeat: repeat-y;
+}
+.wall-lock-zone > .wall-smear { top: calc(var(--lock-in, 0px) + var(--screen)); z-index: -2; }
+:root[data-theme='dark'] .wall-smear { background-image: var(--smear-dark); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .wall-smear,
+  :root:not([data-theme]) .wall-smear { background-image: var(--smear-dark); }
+}
+/* (a picture of a page sliding away keeps the page's own wallpaper there) */
+.page-ghost .wall-smear { display: none; }
+
 /* every other page, held for its footer (wallpaper.js): the layer in the
    page itself, under everything in it */
 .home-backdrop.wall-foot-held { position: relative; isolation: isolate; }
@@ -3614,7 +3648,9 @@ html.theme-snap .glass.nav-glass.theme-orb {
 }
 @keyframes pool-ask-in { from { opacity: 0; translate: -50% 18px; scale: 0.94; } }
 @media (max-width: 520px) {
-  .pool-ask { white-space: normal; flex-wrap: wrap; justify-content: center; width: calc(100% - 32px); border-radius: 24px; padding: 14px; text-align: center; }
+  /* (across the screen there, so stood over the theme switch rather than
+     over it) */
+  .pool-ask { white-space: normal; flex-wrap: wrap; justify-content: center; width: calc(100% - 32px); border-radius: 24px; padding: 14px; text-align: center; bottom: 96px; }
 }
 .pool-button {
   font: inherit;
@@ -4037,6 +4073,22 @@ html.theme-snap .glass.nav-glass.theme-orb {
   --xmas-word-r: linear-gradient(160deg, #ffffff 12%, #ff8ea2 88%);
   --xmas-word-g: linear-gradient(160deg, #d2fbe0 10%, #43c274 90%);
   --xmas-title-shade: rgba(0, 0, 0, 0.35);
+  /* the bar's shade behind its links the winter night's spruce, the page's
+     own ground, rather than the dark page's navy */
+  --nav-gradient-dark: linear-gradient(to bottom,
+    rgba(9,27,21,0.72) 0%,
+    rgba(9,27,21,0.66) 20%,
+    rgba(9,27,21,0.5) 40%,
+    rgba(9,27,21,0.3) 60%,
+    rgba(9,27,21,0.12) 80%,
+    rgba(9,27,21,0) 100%
+  );
+}
+/* and the hubs' boxes (Projects, Solutions: each category's, and the line
+   under the title) berry red, where the rest of the site's are spruce —
+   the same dark box in the season's other colour */
+:root[data-festive='christmas'] .hub-page {
+  --xmas-box: #461b25;
 }
 :root[data-festive='christmas'] .glass.about-panel,
 :root[data-festive='christmas'] .glass.text-panel,

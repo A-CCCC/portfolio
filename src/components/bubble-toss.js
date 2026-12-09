@@ -8,6 +8,7 @@
 //
 // A press that does not move (a few pixels' grace) is still a click, and
 // pops the bubble (ProjectBubbles.jsx); one that moved is not (__tossed).
+// By the mouse, a pen or a finger alike.
 //
 // Each bubble is moved by its spot's translate (the centring, plus how far it
 // has been moved), which the compositor runs; its float (a transform on the
@@ -132,9 +133,12 @@ export function tossBubbles(layer, { onKnock } = {}) {
   const run = () => { if (!raf) raf = requestAnimationFrame(step) }
 
   const down = (e) => {
-    // the mouse or a pen: on a touch screen a finger on a bubble scrolls
-    // the page, as it always has
-    if (e.button !== 0 || e.pointerType === 'touch' || grab) return
+    // (a finger too: a bubble is picked up by it and the page held still,
+    // where once a finger on a bubble scrolled the page and there was no
+    // throwing one on a phone, nor the game of pool knocking one into
+    // another offers; the page scrolls from anywhere else — .bubble's
+    // touch-action)
+    if (e.button !== 0 || grab) return
     const body = bodies.find((b) => b.el === e.currentTarget)
     if (!body || document.documentElement.classList.contains('diving')) return
     const r = body.el.getBoundingClientRect()
