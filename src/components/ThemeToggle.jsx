@@ -1,5 +1,5 @@
 // src/components/ThemeToggle.jsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { Sun, Moon, TreePine } from 'lucide-react'
 import Snowfall from './Snowfall'
@@ -100,10 +100,12 @@ export default function ThemeToggle() {
   }, [theme])
 
   // On a phone, tucked away while the page is scrolled down, back on the
-  // way up or at either end (see .theme-tucked)
+  // way up or at either end (see .theme-tucked); and on one on its side,
+  // where it stands over a good part of the little height there is (the
+  // two of useIsPhone.js's PHONE and SHORT)
   const [tucked, setTucked] = useState(false)
   useEffect(() => {
-    const phone = window.matchMedia('(max-width: 700px)')
+    const phone = window.matchMedia('(max-width: 700px), (max-height: 520px) and (min-width: 560px)')
     let last = window.scrollY
     const look = () => {
       const y = window.scrollY
@@ -143,11 +145,27 @@ export default function ThemeToggle() {
     turn.finished.finally(() => root.classList.remove('theme-snap'))
   }
 
+  // A touch screen has no hover to open the menu with, and a tap on the
+  // circle used to turn the page light or dark with the menu never in
+  // reach, Holiday mode in it: there a tap on the circle opens the menu (and
+  // shuts it again), a tap on a choice chooses, and a tap anywhere else puts
+  // it away. Known by the pointer that arrived, before the mouse events a
+  // tap brings with it, which are no pointer coming or going and are let go.
+  const touched = useRef(false)
+  const pointed = (e) => { touched.current = e.pointerType !== 'mouse' }
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (touched.current && !e.target.closest?.('.theme-switch')) { setOpen(false); setHoverIndex(null) } }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+
   // A click on the circle itself turns to whichever of light and dark is
   // not showing — from Auto, the opposite of what Auto is showing — with a
   // swell of the circle and a ring of light let go from it (.theme-flip)
   const [flips, setFlips] = useState(0)
   const flip = () => {
+    if (touched.current) { setOpen((was) => !was); return }
     const showingDark = theme === 'dark' || theme === 'christmas' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     setChosen(true)
     setFlips((n) => n + 1)
@@ -173,8 +191,10 @@ export default function ThemeToggle() {
     )}
     <div
       className={`theme-switch${tucked && !open ? ' theme-tucked' : ''}`}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => { setOpen(false); setHoverIndex(null) }}
+      onPointerEnter={pointed}
+      onPointerDown={pointed}
+      onMouseEnter={() => { if (!touched.current) setOpen(true) }}
+      onMouseLeave={() => { if (!touched.current) { setOpen(false); setHoverIndex(null) } }}
       style={{
         position: 'fixed',
         bottom: 24,
@@ -195,7 +215,7 @@ export default function ThemeToggle() {
         tabIndex={0}
         aria-label={`Switch to ${(theme === 'dark' || theme === 'christmas' || (theme === 'auto' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)) ? 'light' : 'dark'} mode`}
         onClick={flip}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip() } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); touched.current = false; flip() } }}
         onMouseEnter={() => setCircleHover(true)}
         onMouseLeave={() => setCircleHover(false)}
         style={{

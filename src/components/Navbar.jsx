@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Menu, X } from 'lucide-react'
 import { TYPE } from '../styles/type'
 import { Link, useLocation } from 'react-router-dom'
-import useIsPhone from '../hooks/useIsPhone'
+import useIsPhone, { useIsShort } from '../hooks/useIsPhone'
 import { PENDING } from '../data/pending'
 
 // The way back up appears once the end of a page is in sight — near the bottom,
@@ -258,6 +258,47 @@ export default function Navbar() {
   const { pathname } = useLocation()
   const offersTop = isContentPage(pathname) && nearBottom
 
+  // The way back up in the middle of the bar, unless the links reach the
+  // middle (a narrow window, or a phone on its side): then in the middle of
+  // the space between Home and them, rather than over the first of them
+  const [topAt, setTopAt] = useState(null)
+  useEffect(() => {
+    const place = () => {
+      const nav = navRef.current
+      const home = nav?.querySelector(':scope > .nav-label'), links = nav?.querySelector(':scope > .nav-links')
+      if (!home || !links) { setTopAt(null); return }
+      const from = home.getBoundingClientRect().right, to = links.getBoundingClientRect().left
+      const mid = nav.getBoundingClientRect().width / 2
+      setTopAt(mid - 17 - 24 < from || mid + 17 + 24 > to ? Math.round((from + to) / 2) : null)
+    }
+    place()
+    window.addEventListener('resize', place)
+    document.fonts?.ready.then(place)
+    return () => window.removeEventListener('resize', place)
+  }, [phone])
+
+  // A phone on its side has hardly any height, and the bar took a sixth of
+  // it, under the browser's own: it slips away up while the page is scrolled
+  // down, and is back as soon as it is scrolled up, or the top or the foot
+  // of the page is reached (as the theme switch does; see .nav-tucked)
+  const short = useIsShort()
+  const [tucked, setTucked] = useState(false)
+  useEffect(() => {
+    setTucked(false)
+    if (!short) return undefined
+    let last = window.scrollY
+    const look = () => {
+      const y = window.scrollY
+      const end = y < 80 || y + window.innerHeight > document.documentElement.scrollHeight - 4
+      if (end) setTucked(false)
+      else if (y > last + 6) setTucked(true)
+      else if (y < last - 6) setTucked(false)
+      last = y
+    }
+    window.addEventListener('scroll', look, { passive: true })
+    return () => window.removeEventListener('scroll', look)
+  }, [short, pathname])
+
   useEffect(() => {
     const look = () => {
       const left = document.documentElement.scrollHeight - window.scrollY - window.innerHeight
@@ -323,7 +364,7 @@ export default function Navbar() {
           className="glass glass-vivid nav-top"
           style={{
             position: 'absolute',
-            left: '50%',
+            left: topAt ?? '50%',
             top: '50%',
             transform: 'translate(-50%, -50%)',
             opacity: offersTop ? 1 : 0,
@@ -350,7 +391,7 @@ export default function Navbar() {
               : <Menu size={22} strokeWidth={2} aria-hidden="true" />}
           </button>
         ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="nav-links" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
 
           {tabs.map((tab) => (
             <div
@@ -524,7 +565,8 @@ export default function Navbar() {
     const measure = () => {
       const nav = navRef.current
       if (!nav || !ghostRef.current) return
-      const bar = nav.getBoundingClientRect()
+      // (where the bar stands, slid away or not)
+      const bar = { top: 0, bottom: nav.offsetHeight, height: nav.offsetHeight }
       let best = null
       // On the dark page the alternate band is only a shade off the page,
       // and the bar turning over as it crosses one made more of the edge
@@ -586,7 +628,7 @@ export default function Navbar() {
   }, [pathname])
 
   return (
-    <nav ref={navRef} style={{
+    <nav ref={navRef} className={`site-nav${tucked && openTab === null ? ' nav-tucked' : ''}`} style={{
       position: 'fixed',
       top: 0,
       left: 0,

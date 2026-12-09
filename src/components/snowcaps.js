@@ -14,9 +14,11 @@ import { cane, TALL, CROOK } from './candycane'
 
 const BOXES = '.about-panel, .text-panel, .shop-card, .carousel-card, .text-chip, .contact-panel, .site-footer'
 const H = 12            // the drift's drawing, px tall
-const DEEP_H = 16       // the footer's, deeper
-const DEEP_BASE = 14
+const DEEP_H = 19       // the footer's, deeper
+const DEEP_BASE = 17
 const CANE_H = 46       // a cane's picture, px tall, its foot at the bottom
+const BIG = 4.3          // the footer's canes, at their largest
+const OURS = '.snowcap, .snowcap-cane, .snowcap-bauble, .xmas-lights, .xmas-title, .xmas-town'
 const CANED = '.about-panel, .text-panel, .contact-panel, .site-footer'
 const BASE = 10         // where in it the box's top edge is
 const festive = () => document.documentElement.dataset.festive === 'christmas'
@@ -44,8 +46,14 @@ function drift(w, dark, open = false) {
   // how far in from each end it takes to reach its depth: further at one end
   // than the other, as the wind leaves it
   const ramp = open ? [1e-6, 1e-6] : [0.1 + Math.random() * 0.14, 0.1 + Math.random() * 0.14]
-  const lumps = Array.from({ length: Math.max(2, Math.round(w / 90)) }, () => ({
-    at: 0.15 + Math.random() * 0.7, size: (Math.random() - 0.35) * 1.6, reach: 0.05 + Math.random() * 0.1,
+  // lumpy along its length as a card's is, whatever the box's width: each
+  // lump a card's lump across, and standing up in proportion to the depth
+  // (so a deep drift is no smoother than a shallow one)
+  const lift = Math.max(1, deep / 4.5)
+  const lumps = Array.from({ length: Math.max(2, Math.round(w / 80)) }, () => ({
+    at: open ? Math.random() : 0.15 + Math.random() * 0.7,
+    size: (Math.random() - 0.35) * 1.6 * lift,
+    reach: Math.min(0.15, (22 + Math.random() * 45) / w),
   }))
   const ease = (t) => t * t * (3 - 2 * t)
   const pts = []
@@ -71,6 +79,58 @@ function drift(w, dark, open = false) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
+// What stands above el on the page (its words, pictures and boxes, as
+// rectangles, within 600px over its top), not counting what stays put as the
+// page scrolls (the menu, the theme switch) nor the season's own trimmings
+export function inTheWayAbove(el) {
+  const fixed = new Map()
+  const pinned = (e) => {
+    if (!e || e === document.body) return false
+    if (fixed.has(e)) return fixed.get(e)
+    const v = getComputedStyle(e).position === 'fixed' || pinned(e.parentElement)
+    fixed.set(e, v)
+    return v
+  }
+  // (each where it will come to rest: a picture or a box still rising into
+  // place as it fades in with the scroll stands lower than it will stay, as
+  // far as into the box below it, and would seem not to be above it at all)
+  const lifts = new Map()
+  const rising = (e) => {
+    if (!e || e === document.body || e === document.documentElement) return 0
+    if (lifts.has(e)) return lifts.get(e)
+    const s = getComputedStyle(e)
+    let v = rising(e.parentElement)
+    if (s.transform !== 'none' && parseFloat(s.opacity) < 1) {
+      const m = new DOMMatrixReadOnly(s.transform)
+      if (m.a === 1 && m.d === 1 && !m.b && !m.c) v += m.m42
+    }
+    lifts.set(e, v)
+    return v
+  }
+  const top = el.getBoundingClientRect().top - rising(el)
+  const out = []
+  const see = (r, e) => {
+    const dy = rising(e)
+    if (r.width && r.height && r.bottom - dy <= top + 1 && r.bottom - dy > top - 600) out.push(dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r)
+  }
+  const range = document.createRange()
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const p = n.parentElement
+    if (!n.textContent.trim() || !p || el.contains(p) || p.closest(OURS) || pinned(p)) continue
+    range.selectNodeContents(n)
+    for (const r of range.getClientRects()) see(r, p)
+  }
+  for (const e of document.querySelectorAll(`${BOXES}, img, video, canvas, button, input`)) {
+    if (e === el || el.contains(e) || e.closest(OURS) || pinned(e)) continue
+    see(e.getBoundingClientRect(), e)
+  }
+  return { top, rects: out }
+}
+// How far up from the top it is clear between x0 and x1 (on the page)
+export const roomIn = ({ top, rects }, x0, x1) => rects.reduce((room, r) => (r.right > x0 && r.left < x1 ? Math.min(room, top - r.bottom) : room), 1e9)
+const roomAbove = (el, x0, x1) => roomIn(inTheWayAbove(el), x0, x1)
+
 function cap(el, dark) {
   const s = getComputedStyle(el)
   const w = el.offsetWidth
@@ -88,6 +148,19 @@ function cap(el, dark) {
   span.style.backgroundImage = drift(w - inset * 2, dark, open)
   if (open) { span.style.top = `${-DEEP_BASE}px`; span.style.height = `${DEEP_H}px` }
   el.appendChild(span)
+  canes(el)
+}
+
+// Candy canes stuck in a box's snow (again, as the page settles: what is
+// above a box moves as the page fills in)
+function canes(el) {
+  for (const old of el.querySelectorAll(':scope > .snowcap-cane')) old.remove()
+  const s = getComputedStyle(el)
+  const w = el.offsetWidth
+  if (s.display === 'none') return
+  const r = Math.min(parseFloat(s.borderTopLeftRadius) || 0, el.offsetHeight / 2)
+  const open = el.matches('.site-footer')
+  const inset = open ? 0 : Math.min(w * 0.3, r * 0.9 + 2)
   // candy canes stuck in the snow, standing up out of it above the box: one
   // where a panel's drift is deep, a pair apart on the footer's. (None on the
   // cards in a row, whose row would cut them off above.)
@@ -104,17 +177,50 @@ function cap(el, dark) {
     if (over && me.top - it.bottom < CANE_H + 4) return
   }
   const across = w - inset * 2
-  const near = Math.random() < 0.5
   // (each its own height; on the footer one large one toward either end,
-  // leaning in a little)
+  // leaning in a little; chosen once for the box, so standing them again
+  // stands the same ones)
   const side = w >= 700 ? 0.1 : 0.18
+  const draw = el.__canes || (el.__canes = [Math.random(), Math.random(), Math.random(), Math.random(), Math.random()])
+  const near = draw[0] < 0.5
   const stood = open
-    ? [[side, 6, false, 2.5 + Math.random() * 0.2], [1 - side, -6, true, 2.5 + Math.random() * 0.2]]
-    : [[near ? 0.28 + Math.random() * 0.1 : 0.62 + Math.random() * 0.1, (near ? -1 : 1) * (6 + Math.random() * 6), near, 0.95 + Math.random() * 0.5]]
-  for (const [at, turn, flip, size] of stood) {
-    const rad = (turn * Math.PI) / 180, high = Math.max(CANE_H, Math.ceil(TALL * size + 10))
+    ? [[side, 6, false, BIG + draw[1] * 0.3], [1 - side, -6, true, BIG + draw[2] * 0.3]]
+    : [[near ? 0.28 + draw[1] * 0.1 : 0.62 + draw[1] * 0.1, (near ? -1 : 1) * (6 + draw[2] * 6), near, 0.95 + draw[3] * 0.5]]
+  const box = el.getBoundingClientRect()
+  for (const stand of stood) {
+    const [, turn, flip] = stand
+    let [at, , , size] = stand
+    const rad = (turn * Math.PI) / 180
     // the picture wide enough for the whole crook however the cane leans
-    const half = Math.ceil(TALL * size * Math.abs(Math.sin(rad)) + CROOK * 2 * size + 8)
+    const halfOf = (z) => Math.ceil(TALL * z * Math.abs(Math.sin(rad)) + CROOK * 2 * z + 8)
+    // (the footer's: in from its end, but no further out than keeps the whole
+    // cane on the page, and where it stands tallest clear of what is above,
+    // the whole width of it, the crook and all; never taller than the room)
+    if (open) {
+      const edge = halfOf(size) / across
+      const tries = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const a = Math.max(edge, side - (side - edge) * f)
+        return at < 0.5 ? a : 1 - a
+      })
+      let best = null
+      for (const a of tries) {
+        const mid = box.left + inset + a * across, half = halfOf(size)
+        const z = Math.min(size, (roomAbove(el, mid - half - 12, mid + half + 12) - 10) / TALL)
+        if (!best || z > best[1] + 0.05) best = [a, z]
+        if (z >= size) break
+      }
+      ;[at, size] = best
+      if (size < 1.2) continue
+    } else {
+      // (a panel's: clear of anything above it, the whole width of it, as
+      // where a picture sits close over a caption on a phone; shorter if it
+      // must be, none if it would be too short)
+      const mid = box.left + inset + at * across, half = halfOf(size)
+      size = Math.min(size, (roomAbove(el, mid - half - 6, mid + half + 6) - 6) / TALL)
+      if (size < 0.85) continue
+    }
+    const high = Math.max(CANE_H, Math.ceil(TALL * size + 10))
+    const half = halfOf(size)
     // the foot at the middle of the picture's bottom, the cane turned about it
     const x = half + TALL * size * Math.sin(rad), y = high - TALL * size * Math.cos(rad)
     const holder = document.createElement('span')
@@ -155,5 +261,20 @@ export function watchSnowcaps() {
   }).observe(document.body, { childList: true, subtree: true })
   new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['data-festive', 'data-theme'] })
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', soon)
+  // the canes stood again once the page has settled after it changes size
+  // (its words and pictures arriving, the window turning)
+  let settle = 0
+  const restand = () => {
+    if (!festive()) return
+    clearTimeout(settle)
+    settle = setTimeout(() => {
+      for (const el of document.querySelectorAll(CANED)) if (el.querySelector(':scope > .snowcap') && !el.closest('.page-ghost')) canes(el)
+    }, 250)
+  }
+  new ResizeObserver(restand).observe(document.body)
+  // (and as each picture arrives: one in a box of its own size moves nothing
+  // and grows nothing, but it is something a cane can no longer stand over)
+  document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' || e.target.tagName === 'VIDEO') restand() }, true)
+  document.addEventListener('loadeddata', (e) => { if (e.target.tagName === 'VIDEO') restand() }, true)
   soon()
 }

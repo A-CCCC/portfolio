@@ -3108,6 +3108,16 @@ html.vt-bubble::view-transition-new(root) {
   opacity: 0;
   pointer-events: none;
 }
+/* And the navbar on a phone on its side, where it was a sixth of the
+   height under the browser's own bar: up and away, blur and all, on the
+   same terms (Navbar.jsx sets .nav-tucked) */
+.site-nav {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.site-nav.nav-tucked {
+  transform: translateY(calc(-100% - 34px));
+  pointer-events: none;
+}
 
 /* The burst's shards of glass, flying through (ProjectBubbles.jsx,
    flyThrough): over the page and under the bar, in perspective about the
@@ -3881,15 +3891,29 @@ html.theme-snap .glass.nav-glass.theme-orb {
 .theme-hat-away { opacity: 0; transform: rotate(9deg) translateY(-4px) scale(0.76); }
 
 /* the snow (Snowfall.jsx): over everything, catching nothing; under the
-   bar and the theme switch */
-.snowfall {
-  position: fixed;
-  inset: 0;
+   bar and the theme switch. On the page, not the screen, so the browser
+   scrolls it with the page and its wallpaper, locked to them however fast:
+   a band of it reaching half a screen past the screen each way, kept to the
+   page's own length; fixed to the screen through a pinned section, where
+   the page holds still */
+.snowfall-clip {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
-  height: 100%;
+  overflow: hidden;
   pointer-events: none;
   z-index: 90;
 }
+.snowfall {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  display: block;
+  pointer-events: none;
+}
+.snowfall.snowfall-held { position: fixed; }
+.pool-playing .snowfall-clip { display: none; }
 .pool-playing .snowfall { display: none; }
 
 /* the snow along the tops of the boxes at Christmas (snowcaps.js), over the
@@ -3926,6 +3950,32 @@ html.theme-snap .glass.nav-glass.theme-orb {
 }
 .snowcap-bauble svg { display: block; overflow: visible; }
 .pool-playing .snowcap-bauble { display: none; }
+/* a little town on a snowy night along the top of the footer, the footer
+   its road (xmas-town.js): standing on the footer's top edge, its feet in
+   the drift there, under the candy canes */
+.xmas-town {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  height: 124px;
+  pointer-events: none;
+  line-height: 0;
+  z-index: 1;
+}
+.xmas-town svg { display: block; overflow: visible; }
+/* (and a little more room over the footer for it) */
+:root[data-festive='christmas'] .home-backdrop::after { content: ''; display: block; height: 44px; }
+.xmas-smoke { animation: xmas-smoke 6s ease-in-out infinite alternate; }
+@keyframes xmas-smoke { from { transform: translateY(0); opacity: 0.7; } to { transform: translate(3px, -4px); opacity: 1; } }
+/* the footer as the road: asphalt, a faint dashed line down its middle
+   under the words */
+:root[data-festive='christmas'] .site-footer {
+  background:
+    repeating-linear-gradient(90deg, rgba(240, 214, 150, 0.32) 0 34px, transparent 34px 72px) 0 calc(100% - 10px) / 100% 3px no-repeat,
+    linear-gradient(#1a2124, #151b1e) !important;
+}
+@media (prefers-reduced-motion: reduce) { .xmas-smoke { animation: none; } }
 :root[data-festive='christmas'] .carousel-card { overflow: visible !important; }
 
 /* the strings of lights at Christmas (lights.js), hung along the tops of

@@ -55,6 +55,8 @@ import('./components/snowcaps').then((m) => m.watchSnowcaps()).catch(() => {})
 import('./components/lights').then((m) => m.watchLights()).catch(() => {})
 // and ornaments hung inside the panels where there is room (see components/baubles.js)
 import('./components/baubles').then((m) => m.watchBaubles()).catch(() => {})
+// and the footer as a little snowy town (see components/xmas-town.js)
+import('./components/xmas-town').then((m) => m.watchTown()).catch(() => {})
 // and the big titles in festive colours (see components/xmas-titles.js)
 import('./components/xmas-titles').then((m) => m.watchXmasTitles()).catch(() => {})
 // The lens behind the navbar's menus (see index.html) is an SVG filter in a
