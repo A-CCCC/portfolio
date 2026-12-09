@@ -22,6 +22,11 @@ import './index.css'
   if (narrow > full * 0.85) document.documentElement.classList.add('no-narrow')
 }
 
+// The browser's back and forward heard here before the router hears of
+// them, so a move can be held back from it while the page being left is
+// pictured for the transition (see components/page-sweep.js)
+window.addEventListener('popstate', (e) => window.__onPop?.(e))
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

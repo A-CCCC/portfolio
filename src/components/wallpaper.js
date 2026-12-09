@@ -349,7 +349,8 @@ function lumpsFor(pat, k, d) {
 // lit side; a band of decoration round it — gold on the greens, red on a
 // gold ball or a white one — curving as lines round a ball do seen from a
 // little above (the front halves of its circles of latitude); a ridged
-// gold cap at its top, with a ring and a thread rising out of sight, and a
+// gold cap at its top, with a ring and a thread rising out of sight (behind
+// every shape, so it runs on up only where nothing lies over it), and a
 // little snow on the cap as on the ball. The decoration lies under the
 // snow: drawn only where the snow leaves the ball showing (the shape moved
 // as the snow's covers are). Each ball's the pattern's, not chosen at
@@ -373,19 +374,27 @@ function ornament(pat, k, s, id, palette, covers) {
   const deco = warm ? '#c8304a' : '#f0c862'
   const pale = '#fff7e6'
   const [snow] = palette.snow
-  // a circle of latitude at h (-1 the top, 1 the foot): its front half's
-  // middle height, half-width and the depth it bows down by
-  const cosT = Math.sqrt(1 - TILT * TILT)
-  const lat = (h) => ({ y: cy + ry * h * cosT, a: rx * Math.sqrt(1 - h * h), b: ry * Math.sqrt(1 - h * h) * TILT })
-  // where on the ball's edge a height is (the band is carried out to it)
-  const rim = (y) => rx * Math.sqrt(Math.max(0, 1 - ((y - cy) / ry) ** 2)) + 3
+  // a circle of latitude round the ball at h (-1 its top, 1 its foot) as
+  // seen from a little above: the point phi round it from the left (0 its
+  // left, a half turn its right, the front between), and how much of it is
+  // in sight: below the middle a little less than its front half, above it
+  // a little more, the rest being round the back of the ball. (All of its
+  // front half drawn, the ends of a band low on the ball turned up into
+  // hooks at the edge.)
+  const cosT = Math.sqrt(1 - TILT * TILT), tanT = TILT / cosT
+  const on = (h, phi) => { const w = Math.sqrt(1 - h * h); return [cx - rx * w * Math.cos(phi), cy + ry * (h * cosT + w * Math.sin(phi) * TILT)] }
+  const seen = (h) => Math.asin(Math.max(-1, Math.min(1, (h * tanT) / Math.sqrt(1 - h * h))))
+  const arc = (h, n = 72) => { const p0 = seen(h), out = []; for (let i = 0; i <= n; i += 1) out.push(on(h, p0 + ((Math.PI - 2 * p0) * i) / n)); return out }
+  // a point carried on out past the ball's edge (where a band's ends meet
+  // the edge, so nothing of the edge is left between them)
+  const past = ([x, y]) => { const u = (x - cx) / rx, v = (y - cy) / ry, l = Math.hypot(u, v) || 1; return [cx + (u / l) * rx * 1.15, cy + (v / l) * ry * 1.15] }
+  const line = (pts) => pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L ')
   const band = (h1, h2, fill) => {
-    const p = lat(h1), q = lat(h2)
-    return `<path d='M ${f(cx - p.a)} ${f(p.y)} A ${f(p.a)} ${f(p.b)} 0 0 0 ${f(cx + p.a)} ${f(p.y)} L ${f(cx + rim(p.y))} ${f(p.y)} L ${f(cx + rim(q.y))} ${f(q.y)} L ${f(cx + q.a)} ${f(q.y)}`
-      + ` A ${f(q.a)} ${f(q.b)} 0 0 1 ${f(cx - q.a)} ${f(q.y)} L ${f(cx - rim(q.y))} ${f(q.y)} L ${f(cx - rim(p.y))} ${f(p.y)} Z' fill='${fill}'/>`
+    const top = arc(h1), foot = arc(h2).reverse()
+    return `<path d='M ${line([past(top[0]), ...top, past(top[top.length - 1]), past(foot[0]), ...foot, past(foot[foot.length - 1])])} Z' fill='${fill}'/>`
   }
-  // a point on the front of the ball at height h, phi round from the left
-  const on = (h, phi) => { const l = lat(h); return [cx - l.a * Math.cos(phi), l.y + l.b * Math.sin(phi)] }
+  // how squarely a point on it faces the eye (a spot on it narrows toward the edge)
+  const facing = (h, phi) => Math.sqrt(1 - h * h) * Math.sin(phi) * cosT - h * TILT
   const flake = (x, y, r) => {
     let d = ''
     for (let i = 0; i < 6; i += 1) {
@@ -401,21 +410,22 @@ function ornament(pat, k, s, id, palette, covers) {
   if (kind === 0) {
     // a broad band with a row of pearls along it, a fine line either side
     deck += band(-0.05, 0.17, deco) + band(-0.22, -0.185, deco) + band(0.34, 0.375, deco)
+    const h = 0.06, p0 = seen(h)
     for (let i = 1; i < 12; i += 1) {
-      const phi = (i * Math.PI) / 12, [x, y] = on(0.06, phi), r = rx * 0.034
-      deck += `<ellipse cx='${f(x)}' cy='${f(y)}' rx='${f(r * Math.sin(phi) ** 0.8)}' ry='${f(r * 0.92)}' fill='${pale}'/>`
+      const phi = p0 + ((Math.PI - 2 * p0) * i) / 12, [x, y] = on(h, phi), r = rx * 0.034
+      deck += `<ellipse cx='${f(x)}' cy='${f(y)}' rx='${f(r * Math.max(0.2, facing(h, phi)) ** 0.8)}' ry='${f(r * 0.92)}' fill='${pale}'/>`
     }
   } else if (kind === 1) {
-    // a zigzag between two fine lines
+    // a zigzag between two fine lines, carried on to the edge
     deck += band(-0.17, -0.135, deco) + band(0.31, 0.345, deco)
-    const pts = []
-    for (let i = 0; i <= 16; i += 1) pts.push(on(i % 2 ? 0.2 : -0.04, (i * Math.PI) / 16))
-    deck += `<path d='M ${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L ')}' fill='none' stroke='${deco}' stroke-width='${f(ry * 0.042)}' stroke-linejoin='round' stroke-linecap='round'/>`
+    const p0 = seen(0.2), pts = []
+    for (let i = 0; i <= 16; i += 1) pts.push(on(i % 2 ? 0.2 : -0.04, p0 + ((Math.PI - 2 * p0) * i) / 16))
+    deck += `<path d='M ${line([past(pts[0]), ...pts, past(pts[pts.length - 1])])}' fill='none' stroke='${deco}' stroke-width='${f(ry * 0.042)}' stroke-linejoin='round' stroke-linecap='round'/>`
   } else {
-    // snowflakes over it, and a band low on it
-    deck += band(0.36, 0.41, deco)
+    // snowflakes over it, clear of its shine, and a band low on it
+    deck += band(0.5, 0.55, deco)
     let d = ''
-    for (const [u, v, r] of [[-0.5, 0.18, 0.12], [-0.08, 0.48, 0.09], [0.32, 0.16, 0.14], [0.62, 0.5, 0.08], [0.04, -0.12, 0.07], [-0.4, 0.62, 0.07]]) d += flake(cx + u * rx, cy + v * ry, r * rx)
+    for (const [u, v, r] of [[-0.55, -0.02, 0.12], [-0.12, 0.22, 0.1], [0.3, -0.12, 0.14], [0.62, 0.24, 0.08], [0.06, -0.42, 0.07], [-0.42, 0.4, 0.07]]) d += flake(cx + u * rx, cy + v * ry, r * rx)
     deck += `<path d='${d}' fill='none' stroke='${white ? deco : pale}' stroke-width='${f(rx * 0.014)}' stroke-linecap='round' opacity='0.9'/>`
   }
   const defs = `<clipPath id='${id}u'>${covers.map(([dx, dy]) => `<use href='#${id}' transform='translate(${f(dx)} ${f(dy)})'/>`).join('')}</clipPath>`
@@ -429,7 +439,6 @@ function ornament(pat, k, s, id, palette, covers) {
     + `<use href='#${id}' fill='url(#${id}o)'/>`
     + `<ellipse cx='${f(sx)}' cy='${f(sy)}' rx='${f(rx * 0.24)}' ry='${f(ry * 0.13)}' transform='rotate(-38 ${f(sx)} ${f(sy)})' fill='url(#${id}w)'/>`
     + `<ellipse cx='${f(sx - rx * 0.06)}' cy='${f(sy - ry * 0.05)}' rx='${f(rx * 0.055)}' ry='${f(ry * 0.03)}' transform='rotate(-38 ${f(sx)} ${f(sy)})' fill='#fff' opacity='0.75'/>`
-    + `<ellipse cx='${f(cx + rx * 0.5)}' cy='${f(cy + ry * 0.52)}' rx='${f(rx * 0.14)}' ry='${f(ry * 0.05)}' transform='rotate(-42 ${f(cx + rx * 0.5)} ${f(cy + ry * 0.52)})' fill='#fff' opacity='0.12'/>`
     + `</g>`
   // the cap, sat into the top of the ball, its ring behind it and the
   // thread it hangs by rising from that
@@ -437,13 +446,15 @@ function ornament(pat, k, s, id, palette, covers) {
   const lr = cw * 0.2, ly = top - lr * 0.55
   let ridges = ''
   for (let i = 1; i < 6; i += 1) { const x = cx - cw / 2 + (cw * i) / 6; ridges += `M ${f(x)} ${f(top + 1.2)} L ${f(x)} ${f(foot - ry * 0.06)} ` }
-  const over = `<rect x='${f(cx - 0.45)}' y='${f(ly - lr - ry * 1.7)}' width='0.9' height='${f(ry * 1.7)}' fill='url(#${id}t)'/>`
-    + `<circle cx='${f(cx)}' cy='${f(ly)}' r='${f(lr)}' fill='none' stroke='${METAL[2]}' stroke-width='${f(cw * 0.075)}'/>`
+  // (the thread drawn apart, behind every shape on the page: it rises out of
+  // sight behind whatever lies over it, rather than across it — scene())
+  const thread = `<rect x='${f(cx - 0.45)}' y='${f(ly - lr - ry * 1.7)}' width='0.9' height='${f(ry * 1.7)}' fill='url(#${id}t)'/>`
+  const over = `<circle cx='${f(cx)}' cy='${f(ly)}' r='${f(lr)}' fill='none' stroke='${METAL[2]}' stroke-width='${f(cw * 0.075)}'/>`
     + `<rect x='${f(cx - cw / 2)}' y='${f(top)}' width='${f(cw)}' height='${f(ch)}' rx='1.2' fill='url(#${id}m)'/>`
     + `<path d='${ridges}' stroke='#6e4c14' stroke-opacity='0.45' stroke-width='0.7'/>`
     + `<rect x='${f(cx - cw * 0.56)}' y='${f(foot - ry * 0.055)}' width='${f(cw * 1.12)}' height='${f(ry * 0.065)}' rx='${f(ry * 0.03)}' fill='url(#${id}m)'/>`
     + `<path d='M ${f(cx - cw / 2 - 0.6)} ${f(top + 1.4)} C ${f(cx - cw * 0.45)} ${f(top - 2.2)}, ${f(cx - cw * 0.1)} ${f(top - 3)}, ${f(cx + cw * 0.05)} ${f(top - 2.4)} C ${f(cx + cw * 0.25)} ${f(top - 3.2)}, ${f(cx + cw * 0.5)} ${f(top - 1.6)}, ${f(cx + cw / 2 + 0.6)} ${f(top + 1.4)} Z' fill='${snow}'/>`
-  return { defs, under, over }
+  return { defs: defs + `<g id='${id}h'>${thread}</g>`, under, over }
 }
 
 // WHERE SHAPES MEET, the snow gathers, as it does against a wall in a field:
@@ -642,7 +653,11 @@ function scene(host, palette, x, y, w, h) {
   const sx0 = pat.mirror ? W - (x + w) : x, sx1 = sx0 + w
   const flip = pat.mirror ? ` transform='matrix(-1 0 0 1 ${W} 0)'` : ''
   let defs = ''
-  let body = `<rect x='${(x - 2).toFixed(2)}' y='${(y - 2).toFixed(2)}' width='${(w + 4).toFixed(2)}' height='${(h + 4).toFixed(2)}' fill='${palette.ground}'/>`
+  const ground = `<rect x='${(x - 2).toFixed(2)}' y='${(y - 2).toFixed(2)}' width='${(w + 4).toFixed(2)}' height='${(h + 4).toFixed(2)}' fill='${palette.ground}'/>`
+  let body = ''
+  // the threads the ornaments hang by, under everything: seen only where
+  // nothing lies over them (ornament())
+  let threads = ''
   // the rows of the pattern the window reaches (no shape reaches more than
   // a quarter of the depth past its own row)
   const r0 = Math.floor((y - 300) / DEEP), r1 = Math.floor((y + h + 300) / DEEP)
@@ -670,11 +685,12 @@ function scene(host, palette, x, y, w, h) {
       // (snowed: the shape with its snow on, drawn wherever the shape is)
       let href = id
       const covers = palette.snow && snowFor(pat, k)
+      let bauble = null
       if (covers) {
         const [snow] = palette.snow
         const at = (dx, dy, fill) => `<use href='#${id}' fill='${fill}' transform='translate(${dx.toFixed(2)} ${dy.toFixed(2)})'/>`
         // (a disc a giant ornament)
-        const bauble = s.d ? ornament(pat, k, s, id, palette, covers) : null
+        bauble = s.d ? ornament(pat, k, s, id, palette, covers) : null
         if (bauble) defs += bauble.defs
         defs += `<clipPath id='${id}c'><path d='${d}'/></clipPath>`
           + `<g id='${id}s'><use href='#${id}' fill='url(#g${k})'/><g clip-path='url(#${id}c)'>`
@@ -691,6 +707,7 @@ function scene(host, palette, x, y, w, h) {
       for (let r = r0; r <= r1; r += 1) {
         for (const dx of across) {
           body += `<use href='#${href}'${turn} x='${dx}' y='${r * DEEP}' fill='url(#g${k})'${SHADOWS ? ` filter='url(#s${k})'` : ''}/>`
+          if (bauble) threads += `<use href='#${id}h'${turn} x='${dx}' y='${r * DEEP}'/>`
         }
       }
     }
@@ -705,7 +722,7 @@ function scene(host, palette, x, y, w, h) {
       lay(`p${k}`, s.d, [-WIDE, 0, WIDE], flip)
     }
   })
-  return { defs, body }
+  return { defs, body: ground + threads + body }
 }
 
 const svgOf = (host, palette, x, y, w, h, wPx, hPx) => {

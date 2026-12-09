@@ -2986,6 +2986,27 @@ html.vt-grow::view-transition-new(root) {
 html.vt-grow::view-transition-new(root) {
   clip-path: var(--grow-from, none);
 }
+/* The browser's back and forward (page-sweep.js, popWithin): the pictures
+   of the page left and the page arrived at pushed across edge to edge, as
+   the onward push moves the pages themselves (.page-push-in, above) —
+   back, the page left off to the right and the one before in from the
+   left; forward, the other way — whole, neither faded */
+html.vt-pop::view-transition-old(root),
+html.vt-pop::view-transition-new(root) {
+  opacity: 1;
+  mix-blend-mode: normal;
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.2, 1);
+  animation-fill-mode: both;
+}
+html.vt-pop-on::view-transition-old(root) { animation-name: page-push-out; }
+html.vt-pop-on::view-transition-new(root) { animation-name: page-push-in; }
+html.vt-pop-back::view-transition-old(root) { animation-name: page-push-out-back; }
+html.vt-pop-back::view-transition-new(root) { animation-name: page-push-in-back; }
+/* the bar and the theme switch pictured apart from the page, and so left
+   where they are while it moves */
+html.vt-pop .site-nav { view-transition-name: pop-nav; }
+html.vt-pop .theme-switch { view-transition-name: pop-switch; }
 /* A bubble's page opening out of it (ProjectBubbles.jsx, openOutOf): the
    same, from a circle the size of the bubble's glow, the page dived into
    held still round it */

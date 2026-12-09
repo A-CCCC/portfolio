@@ -152,21 +152,83 @@ export function sweepOnward() {
     setTimeout(() => { if (arriving === 'grow') { arriving = false; growGhost = null } }, 1500)
   }, true)
 
-  // The browser's back and forward buttons. By the time the browser says it
-  // has gone, the page it has left is still on screen for a moment (the
-  // router has only been told), so a picture of it — its canvases copied
-  // across, which a copy leaves blank — is laid over where it was and pushed
-  // off to the right by the page that comes in from the left: the onward
-  // push in reverse. Forward again pushes onward.
-  window.addEventListener('popstate', () => {
+  // The browser's back and forward buttons: the onward push in reverse —
+  // the page left pushed off to the right by the page coming in from the
+  // left, edge to edge, the wallpaper running on across the seam between
+  // them (forward again pushes onward). The bar and the theme switch, not
+  // part of the page, stay where they are.
+  //
+  // Through the browser's own page transitions where there are some: the
+  // router is kept from hearing of the move (heard first, before its own
+  // listener, and stopped there) until the browser has its picture of the
+  // page being left, then told, and the picture of the arrival taken once
+  // it is in and at its top; the two pictures are what slide. The screen is
+  // held on the page left meanwhile, so the push starts once the arrival is
+  // ready and runs whole. Pushed by hand, the page arriving was still being
+  // drawn as the push began: the screen stood still for a moment and the
+  // push was all but over when it moved — going back, the whole screen
+  // seemed swept away at once, and going forward, stuck and then simply there.
+  //
+  // Where there are none, by hand: a picture of the page laid over it and
+  // pushed off by the page coming in.
+  let passing = false
+  // (heard through main.jsx, whose listener is there before the router's —
+  // the first to listen hears first, whichever phase it listens in)
+  window.__onPop = (e) => {
+    if (passing) return
     const idx = at()
     const back = lastIdx !== null && idx !== null ? idx < lastIdx : true
     lastIdx = idx
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // (the browser has moved the page itself already: Safari's swipe in
+    // from the edge of the screen)
+    if (e.hasUAVisualTransition) return
     const page = pageOf()
     if (!page) return
+    const html = document.documentElement
+    if (document.startViewTransition && !['vt-grow', 'vt-bubble', 'vt-pop', 'theme-snap'].some((c) => html.classList.contains(c))) {
+      e.stopImmediatePropagation()
+      popWithin(e.state, page, back)
+      return
+    }
     push(page, back ? 'back' : 'onward')
-  })
+  }
+
+  function popWithin(state, page, back) {
+    const html = document.documentElement
+    // the arriving page takes the wallpaper up beside this one's, on the
+    // side it comes in from
+    handWallOn(page, back ? -1 : 1)
+    const way = back ? 'vt-pop-back' : 'vt-pop-on'
+    html.classList.add('vt-pop', way)
+    let told = false
+    // the router told of the move, as the browser would have told it
+    const tell = () => {
+      if (told) return
+      told = true
+      passing = true
+      try { window.dispatchEvent(new PopStateEvent('popstate', { state })) } finally { passing = false }
+    }
+    let arrived
+    const there = new Promise((r) => { arrived = r })
+    const mo = new MutationObserver((changes) => {
+      if (changes.some((c) => [...c.addedNodes].some((n) => n.nodeType === 1))) {
+        mo.disconnect()
+        const since = performance.now()
+        const ready = () => (window.scrollY < 1 || performance.now() - since > 40 ? arrived() : setTimeout(ready, 4))
+        setTimeout(ready, 0)
+      }
+    })
+    const turn = document.startViewTransition(() => {
+      mo.observe(root, { childList: true })
+      tell()
+      // (nothing came — the same page: the picture is taken anyway)
+      return Promise.race([there, new Promise((r) => setTimeout(r, 1500))])
+    })
+    // (and the router told whatever becomes of the transition)
+    setTimeout(tell, 1000)
+    turn.finished.catch(() => {}).finally(() => { mo.disconnect(); html.classList.remove('vt-pop', way); tell() })
+  }
 
   // the page: the tallest block under #root that is not fixed in place
   // (the bar, the theme switch and the footer are beside it)
