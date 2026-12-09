@@ -2951,17 +2951,21 @@ html.theme-snap::view-transition-old(root) {
   .photo-strip-dots button,
   .under-link,
   .reach-address,
-  .copy-email { position: relative; }
+  .copy-email,
+  .hub-link { position: relative; }
   .photo-strip-dots button::after,
   .under-link::after,
   .reach-address::after,
-  .copy-email::after {
+  .copy-email::after,
+  .hub-link::after,
+  .reach-link::after {
     content: '';
     position: absolute;
     inset: -12px -6px;
   }
   .photo-strip-dots button::after { inset: -18px -4px; }
   .copy-email::after { inset: -8px; }
+  .reach-link::after { inset: -5px; }
 }
 /* and the foot of the page leaves room for the theme switch, which stays
    in the corner: at the very bottom it lay over the address */

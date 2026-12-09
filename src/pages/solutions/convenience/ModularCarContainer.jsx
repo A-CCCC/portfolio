@@ -9,6 +9,7 @@ import ScrollHint from '../../../components/ScrollHint'
 import asset from '../../../lib-asset'
 import { describe } from '../../../data/site-copy'
 import { settled } from '../../../components/pin-ease'
+import { screenHeight } from '../../../components/screen-height'
 
 // One line on what this is. The note below it clears itself once there are
 // photos in the folder — see src/assets/photos/README.md.
@@ -84,7 +85,8 @@ function Assembly() {
     const section = sectionRef.current
     if (!section) return undefined
     const place = () => {
-      const vh = window.innerHeight
+      // (the screen as the pinned panel has it, steady as a phone's bars come and go)
+      const vh = screenHeight()
       const runway = section.offsetHeight - vh
       // (from where the page settles after easing into the pin: pin-ease.js)
       const t = runway > 0 ? (settled(section) ?? clamp(-section.getBoundingClientRect().top / runway)) : 0

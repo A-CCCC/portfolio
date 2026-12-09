@@ -11,6 +11,7 @@
 // published when it has moved enough to matter.
 import { useEffect, useRef, useState } from 'react'
 import { settled } from '../components/pin-ease'
+import { screenHeight } from '../components/screen-height'
 
 const WORTH_A_RENDER = 0.02   // of the way through, so about fifty updates
 
@@ -27,7 +28,7 @@ export default function useScrollFrames(frameCount, startFrame = 1) {
       const section = ref.current
       if (!section) return
       const rect = section.getBoundingClientRect()
-      const runway = section.offsetHeight - window.innerHeight
+      const runway = section.offsetHeight - screenHeight()
       // (from where the page settles after easing into the pin: pin-ease.js)
       const scrolled = runway > 0 ? (settled(section) ?? Math.max(0, Math.min(1, -rect.top / runway))) : 0
       const frame = startFrame + Math.floor(scrolled * frameCount)

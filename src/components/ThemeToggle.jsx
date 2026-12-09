@@ -55,7 +55,9 @@ export default function ThemeToggle() {
     let last = window.scrollY
     const look = () => {
       const y = window.scrollY
-      const end = y < 80 || y + window.innerHeight > document.documentElement.scrollHeight - 80
+      // (at the foot only once it is reached: coming back short of it, it
+      // stood over the footer's address as that went by under it)
+      const end = y < 80 || y + window.innerHeight > document.documentElement.scrollHeight - 4
       if (!phone.matches || end) setTucked(false)
       else if (y > last + 6) setTucked(true)
       else if (y < last - 6) setTucked(false)

@@ -20,6 +20,7 @@
 // dark page's (--home-wall-light, --home-wall-dark). The page wears the one
 // for its theme; a hub's inverted band wears the other, laid exactly over
 // where the page's lies (CategoryBand.jsx), so the shapes run on across it.
+import { screenHeight } from './screen-height'
 
 // The light and dark colours each shape is shaded in, by name
 // (the ground the page's own colour, --bg, so the pages without the
@@ -369,7 +370,7 @@ function lockStill(host) {
     // which stands over it)
     const after = zone.dataset.lockAfter
     const last = after ? Math.max(0, ...[...host.querySelectorAll(after)].map((e) => e.getBoundingClientRect().bottom - top)) : 0
-    host.__lockTop = last ? last + 0.025 * window.innerHeight : from
+    host.__lockTop = last ? last + 0.025 * screenHeight() : from
   } else {
     // (a page with no footer, or less than a screen of itself, has nothing
     // to hold it for; one of exactly a screen — the games, the loading

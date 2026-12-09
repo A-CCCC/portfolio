@@ -1,6 +1,7 @@
 // src/hooks/useScrollProgress.js
 import { useEffect, useRef, useState } from 'react'
 import { settled } from '../components/pin-ease'
+import { screenHeight } from '../components/screen-height'
 
 // Same runway maths as useScrollFrames, but returns a continuous 0–1 value
 // instead of a frame number — for scrubbing a transform rather than a sprite
@@ -19,7 +20,7 @@ export default function useScrollProgress() {
     const handleScroll = () => {
       const section = ref.current
       if (!section) return
-      const runway = section.offsetHeight - window.innerHeight
+      const runway = section.offsetHeight - screenHeight()
       if (runway <= 0) {
         setProgress(1)
         return

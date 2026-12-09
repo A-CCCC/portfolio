@@ -1,6 +1,7 @@
 // src/components/ScrollHint.jsx
 import { useEffect, useState } from 'react'
 import { TYPE } from '../styles/type'
+import { screenHeight } from './screen-height'
 
 // A nudge for the scroll-scrubbed sections: they pin the page in place, and the
 // first time that happens it reads as the page having stopped rather than as
@@ -65,7 +66,7 @@ export default function ScrollHint({ id, progress, label = 'Keep scrolling' }) {
   const measure = (node) => {
     const section = node?.parentElement?.parentElement
     if (!section) return
-    const runway = section.offsetHeight - window.innerHeight
+    const runway = section.offsetHeight - screenHeight()
     if (runway <= 0) return
     setFadeBy(FADE_PX / runway)
     setLearntAt(LEARNT_PX / runway)

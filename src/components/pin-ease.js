@@ -8,6 +8,7 @@
 // same in reverse, the animation done before the page starts to move. Measured by the page's
 // layout (offsetTop), which the easing's own movement does not change, and
 // again whenever the page changes height.
+import { screenHeight } from './screen-height'
 
 // How far either side of the pin, and of its letting go, the easing reaches:
 // a sixth of a screen
@@ -44,7 +45,7 @@ const glides = CSS.supports?.('animation-timeline: scroll()')
 export const pinnedHeight = (panel) => panel.offsetHeight + (parseFloat(getComputedStyle(panel).marginTop) || 0)
 
 function place(page) {
-  const d = Math.round(window.innerHeight * SHARE)
+  const d = Math.round(screenHeight() * SHARE)
   writeKeys(d)
   const names = [], ranges = []
   for (const panel of page.querySelectorAll('[data-ease-pin]')) {
@@ -75,7 +76,7 @@ export function settled(section) {
   const settle = parseFloat(section.dataset.settle) || 0
   // (to where the panel lets go, its margin at the foot and all)
   const panel = section.querySelector(':scope > [data-ease-pin]')
-  const runway = section.offsetHeight - (panel ? pinnedHeight(panel) : window.innerHeight) - 2 * settle
+  const runway = section.offsetHeight - (panel ? pinnedHeight(panel) : screenHeight()) - 2 * settle
   if (runway <= 0) return null
   return Math.max(0, Math.min(1, (-section.getBoundingClientRect().top - settle) / runway))
 }

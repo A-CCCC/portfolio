@@ -483,9 +483,11 @@ export default function BarrelDrop() {
     }}>
       {/* Portrait play area in a landscape window: sized by the height there is
           rather than a fixed 480, so the score, the prompt and the way back are
-          all on screen without scrolling. 0.75 is the play area's own shape. */}
+          all on screen without scrolling. 0.75 is the play area's own shape.
+          (260: what the padding, the score and the two lines under it take —
+          at 250 a small phone's page scrolled a few pixels as it was tapped.) */}
       <div style={{
-        width: `min(480px, calc((var(--screen) - ${short ? 130 : 250}px) * 0.75))`,
+        width: `min(480px, calc((var(--screen) - ${short ? 130 : 260}px) * 0.75))`,
         maxWidth: '100%',
       }}>
         <div style={{

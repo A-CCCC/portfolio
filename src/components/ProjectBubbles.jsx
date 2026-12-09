@@ -140,20 +140,29 @@ const place = (phone) => Array.from({ length: phone ? PHONE_RING_COUNT : RING_CO
 // end to fill a tall screen — an oval reaching from under the bar to the
 // foot, its sides out at the edges, the bubbles spread evenly round it. None
 // level with the title, which on a phone takes the whole width: four in an
-// arc over it and four in an arc under it. Worked out from the screen's
-// height, so the oval and the bubbles fit whatever phone it is.
+// arc over it and four in an arc under it. Worked out from the height of the
+// opening screen they float in (cqh: the layer is a container), so the oval
+// and the bubbles fit whatever phone it is, and stay round the title however
+// that screen comes to be sized — a phone's browser bars come and go, and the
+// screen's height measured from the window, as it was, put the ring for a
+// taller screen than the one there when the page was reached with Safari's
+// bars rolled away, and left the title sliding away from its ring in the
+// browsers inside apps, whose pages grow and shrink as their bars do. (The
+// bubbles' size, from the window's height, is only a size.)
 const PORTRAIT_ANGLES = [-150, -116, -64, -30, 30, 64, 116, 150]
 const standUp = (vh) => {
   const size = Math.round(Math.max(52, Math.min(72, vh * 0.09)))
   const r = size / 2 + 12                  // a bubble's reach, with its drift
-  const cy = vh / 2 + 12                   // the middle of the title and its link
-  const steep = Math.sin((64 * Math.PI) / 180)
-  const ry = Math.min(270, (cy - 62 - r) / steep, (vh - 12 - r - cy) / steep)
+  const steep = Math.sin((64 * Math.PI) / 180).toFixed(4)
+  // the middle of the title and its link, 12px under the screen's, and the
+  // oval's height: as far as it can reach under the bar and over the foot
+  const cy = 'calc(50cqh + 12px)'
+  const ry = `min(270px, (50cqh - ${50 + r}px) / ${steep}, (50cqh - ${24 + r}px) / ${steep})`
   return PORTRAIT_ANGLES.map((deg, i) => {
     const a = (deg * Math.PI) / 180
     return {
       left: `calc(50% + (50% - ${r + 4}px) * ${Math.cos(a).toFixed(4)})`,
-      top: `${Math.round(cy + ry * Math.sin(a))}px`,
+      top: `calc(${cy} + ${ry} * ${Math.sin(a).toFixed(4)})`,
       size: Math.round(size * (SIZES[i % SIZES.length] / 110)),
       drift: DRIFTS[i % DRIFTS.length].map((d) => Math.round(d * 0.45)),
       duration: DURATIONS[i % DURATIONS.length],
@@ -646,6 +655,8 @@ export default function ProjectBubbles() {
         inset: 0,
         overflow: 'hidden',
         zIndex: 0,
+        // (the phone's ring is placed against the layer's own height: see standUp)
+        containerType: 'size',
         // The layer itself never swallows clicks; only the bubbles do.
         pointerEvents: 'none',
       }}

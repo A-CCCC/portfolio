@@ -9,6 +9,7 @@ import pagePhotos from '../../../data/pagePhotos'
 import asset from '../../../lib-asset'
 import { describe } from '../../../data/site-copy'
 import { settled } from '../../../components/pin-ease'
+import { screenHeight } from '../../../components/screen-height'
 
 // One line on what this is. Fill it in and the page reads like the finished
 // ones; the note stays until the page itself is built out.
@@ -189,7 +190,7 @@ function Scrub({ folder, count, aspect, label, hint, title, full }) {
 
     const place = () => {
       const vw = window.innerWidth
-      const vh = window.innerHeight
+      const vh = screenHeight()      // (as the pinned panel has it)
       const rect = section.getBoundingClientRect()
       const runway = section.offsetHeight - vh
       // (from where the page settles after easing into the pin: pin-ease.js)
