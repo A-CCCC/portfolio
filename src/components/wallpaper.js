@@ -38,6 +38,29 @@ const DARK = {
   shadows: ['#020814'], shadowA: 0.55,
 }
 
+// And at Christmas (data-festive on the page, ThemeToggle.jsx), the same
+// shapes in the season's colours, in the same families as before so no two
+// that overlap run into one another: by day pine greens and snow, berry reds
+// and gold on a cream of fresh snow; by night spruce and deep pine, crimson
+// and candle gold on a winter night. The band behind the title is red.
+const XMAS_LIGHT = {
+  ground: '#fff8ef',
+  gold: ['#5bb77a', '#2f8a50'], cream: ['#fffaf3', '#efe2d2'], coral: ['#d93a4a', '#a3203a'],
+  peach: ['#ff8f80', '#e8505a'], apricot: ['#ffe6ad', '#f6c766'], amber: ['#f7c95a', '#e29a2a'], honey: ['#a3dcae', '#5fbb7c'],
+  shadows: ['#7a1f26', '#2b5a3a', '#8a5a1a', '#5a2a2a', '#3a6a3a'], shadowA: 0.24,
+  snow: ['#ffffff', 'rgba(150, 168, 196, 0.55)'],
+}
+const XMAS_DARK = {
+  ground: '#11251f',
+  gold: ['#24784e', '#175638'], cream: ['#1d4a40', '#13342d'], coral: ['#c8304a', '#7a1834'],
+  peach: ['#9e2a3f', '#64182b'], apricot: ['#236a4a', '#144631'], amber: ['#d4952a', '#94611a'], honey: ['#31a86e', '#1d7553'],
+  shadows: ['#010605'], shadowA: 0.55,
+  snow: ['#e4ebf2', 'rgba(4, 14, 12, 0.45)'],
+}
+const festive = () => typeof document !== 'undefined' && document.documentElement.dataset.festive === 'christmas'
+// the colours for a theme, as the season has them
+const paletteFor = (dark) => (festive() ? (dark ? XMAS_DARK : XMAS_LIGHT) : (dark ? DARK : LIGHT))
+
 // The pattern's units: a page is 400 across; the whole is three pages wide
 // (x from -400 to 800, the middle third 0 to 400) and 1000 deep, and both
 // ways it repeats.
@@ -221,6 +244,26 @@ const rowAt = (host, y) => host.__offY + (y - heldAbove(host.__holds || [], y)) 
 // second to paint — the moment a page arrived, in the middle of its slide —
 // so the switches stuck and skipped. True puts them back.
 const SHADOWS = false
+// At Christmas, snow settled on the shapes, as snow lies: only where a shape
+// faces up, deepest on the flat of its top and thinning to nothing as the
+// slope steepens, none down the sides. Drawn as the shape in white with the
+// shape again over it in its own colour, twice — moved down by the depth and
+// across to either side, both cut to the shape — so the white is left only
+// where neither covers it: the sideways move is what clears the slopes, and
+// it is more to one side than the other, as wind leaves snow lying deeper on
+// one side of a thing. (No line of shade where the snow meets the colour: it
+// read as a grey rule under every fall.) Not the same on every shape: anything from a dusting to a deep fall. Chosen
+// by the shape and the pattern, not at random each time, so the page and
+// the glass seeing it through agree. In pattern units (a page is 400
+// across).
+const snowFor = (pat, k) => {
+  const salt = k * 7919 + (pat.mirror ? 31 : 0) + (pat.shapes === THIRD ? 1013 : 0)
+  const rand = (i) => { const v = Math.sin(salt * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v) }
+  const deep = 1.1 + rand(2) * 4.6
+  // the steepest slope it lies on, each side: the sideways move against the depth
+  const left = deep * (0.9 + rand(3) * 1.6), right = deep * (0.9 + rand(4) * 1.6)
+  return [[right, deep], [-left, deep]]
+}
 
 function scene(host, palette, x, y, w, h) {
   const pat = host.__pattern
@@ -250,9 +293,22 @@ function scene(host, palette, x, y, w, h) {
     if (SHADOWS) defs += `<filter id='s${k}' x='-20%' y='-20%' width='140%' height='150%'><feDropShadow dx='0' dy='${2 + (k % 2)}' stdDeviation='${4 + (k % 3)}' flood-color='${palette.shadows[k % palette.shadows.length]}' flood-opacity='${palette.shadowA}'/></filter>`
     const lay = (id, d, across, turn) => {
       defs += `<path id='${id}' d='${d}'/>`
+      // (snowed: the shape with its snow on, drawn wherever the shape is)
+      let href = id
+      const covers = palette.snow && snowFor(pat, k)
+      if (covers) {
+        const [snow] = palette.snow
+        const at = (dx, dy, fill) => `<use href='#${id}' fill='${fill}' transform='translate(${dx.toFixed(2)} ${dy.toFixed(2)})'/>`
+        defs += `<clipPath id='${id}c'><path d='${d}'/></clipPath>`
+          + `<g id='${id}s'><use href='#${id}' fill='url(#g${k})'/><g clip-path='url(#${id}c)'>`
+          + `<use href='#${id}' fill='${snow}'/>`
+          + covers.map(([dx, dy]) => at(dx, dy, `url(#g${k})`)).join('')
+          + `</g></g>`
+        href = `${id}s`
+      }
       for (let r = r0; r <= r1; r += 1) {
         for (const dx of across) {
-          body += `<use href='#${id}'${turn} x='${dx}' y='${r * DEEP}' fill='url(#g${k})'${SHADOWS ? ` filter='url(#s${k})'` : ''}/>`
+          body += `<use href='#${href}'${turn} x='${dx}' y='${r * DEEP}' fill='url(#g${k})'${SHADOWS ? ` filter='url(#s${k})'` : ''}/>`
         }
       }
     }
@@ -317,11 +373,11 @@ function drawn(host) {
   const x = host.__x, pw = host.offsetWidth * u
   const holds = host.__holds || []
   if (!holds.length) {
-    return [LIGHT, DARK].map((pal) => `url("data:image/svg+xml,${encodeURIComponent(svgOf(host, pal, x, host.__offY, pw, Hs, pw, Hs))}")`)
+    return [paletteFor(false), paletteFor(true)].map((pal) => `url("data:image/svg+xml,${encodeURIComponent(svgOf(host, pal, x, host.__offY, pw, Hs, pw, Hs))}")`)
   }
   const ends = [...holds.map((h) => h.bottom), host.offsetHeight]
   const y0 = host.__offY, rows = rowAt(host, host.offsetHeight) - y0
-  return [LIGHT, DARK].map((pal) => {
+  return [paletteFor(false), paletteFor(true)].map((pal) => {
     const { defs, body } = scene(host, pal, x, y0, pw, rows)
     let from = 0, laid = ''
     ends.forEach((end, i) => {
@@ -468,11 +524,12 @@ function paper(host) {
   const again = () => { drawnH = 0; if (host.isConnected) host.__paint?.() }
   document.fonts?.ready.then(again)
   setTimeout(again, 1500)
+  let drawnFestive = festive()
   return () => {
     const hw = host.offsetWidth || 1, hh = host.offsetHeight || 1
     const unit = unitFor(hw), Hs = hh * unit
-    if (hw === drawnW && Math.abs(Hs - drawnH) < 6) return
-    drawnH = Hs; drawnW = hw
+    if (hw === drawnW && Math.abs(Hs - drawnH) < 6 && drawnFestive === festive()) return
+    drawnH = Hs; drawnW = hw; drawnFestive = festive()
     host.__unit = unit
     const h1 = host.querySelector('h1')
     host.__fs = h1 ? parseFloat(getComputedStyle(h1).fontSize) || 96 : 96
@@ -505,7 +562,7 @@ function paper(host) {
 export function wallRegion(host, x, y, w, h, wPx, hPx, dark) {
   if (!host.__pattern || host.__unit === undefined) return null
   const u = host.__unit
-  const svg = svgOf(host, dark ? DARK : LIGHT, host.__x + x * u, rowAt(host, y), w * u, h * u, wPx, hPx)
+  const svg = svgOf(host, paletteFor(dark), host.__x + x * u, rowAt(host, y), w * u, h * u, wPx, hPx)
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
@@ -516,7 +573,7 @@ export function wallRegion(host, x, y, w, h, wPx, hPx, dark) {
 export function floorPaper(dark, x, y, w, h, wPx, hPx) {
   const pat = PATTERNS[nextPattern()]
   const host = { __pattern: { ...pat, shapes: pat.shapes.filter((s) => !s.hero) }, __unit: 1, __fs: 96 }
-  return `data:image/svg+xml,${encodeURIComponent(svgOf(host, dark ? DARK : LIGHT, x, y, w, h, wPx, hPx))}`
+  return `data:image/svg+xml,${encodeURIComponent(svgOf(host, paletteFor(dark), x, y, w, h, wPx, hPx))}`
 }
 
 // The same part of it as a panel of glass over it shows it (.about-panel):
@@ -532,7 +589,7 @@ export function panelRegion(host, x, y, w, h, wPx, hPx, dark) {
   const u = host.__unit
   const b = PANEL_BLUR * u, e = b * 3
   const X = host.__x + x * u, Y = rowAt(host, y), W = w * u, H = h * u
-  const { defs, body } = scene(host, dark ? DARK : LIGHT, X - e, Y - e, W + 2 * e, H + 2 * e)
+  const { defs, body } = scene(host, paletteFor(dark), X - e, Y - e, W + 2 * e, H + 2 * e)
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (dark ? '#0c162a' : '#ffeed8')
   const glass = `<filter id='panel' filterUnits='userSpaceOnUse' x='${(X - e).toFixed(2)}' y='${(Y - e).toFixed(2)}' width='${(W + 2 * e).toFixed(2)}' height='${(H + 2 * e).toFixed(2)}' color-interpolation-filters='sRGB'>`
     + `<feGaussianBlur stdDeviation='${b.toFixed(2)}'/><feColorMatrix type='saturate' values='1.6'/>`
@@ -598,4 +655,8 @@ export function watchWallpapers() {
   }
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true })
   scan()
+  // the season turned on or off: every wallpaper drawn again in its colours
+  new MutationObserver(() => {
+    for (const host of document.querySelectorAll('.home-backdrop')) host.__paint?.()
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-festive'] })
 }

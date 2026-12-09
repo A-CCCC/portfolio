@@ -49,6 +49,12 @@ import('./components/pin-ease').then((m) => m.easePins()).catch(() => {})
 // and the titles drawn as lenses of their own letters, where WebGL is (see
 // components/glass-titles.js)
 import('./components/glass-titles').then((m) => m.startGlassTitles()).catch(() => {})
+// At Christmas, snow along the tops of the boxes (see components/snowcaps.js),
+import('./components/snowcaps').then((m) => m.watchSnowcaps()).catch(() => {})
+// and strings of lights hung on them (see components/lights.js)
+import('./components/lights').then((m) => m.watchLights()).catch(() => {})
+// and the big titles in festive colours (see components/xmas-titles.js)
+import('./components/xmas-titles').then((m) => m.watchXmasTitles()).catch(() => {})
 // The lens behind the navbar's menus (see index.html) is an SVG filter in a
 // backdrop-filter, which only Chromium draws; Safari and Firefox would drop
 // the blur with it. So it is switched on only where it works.

@@ -15,12 +15,16 @@
       // Runs before anything is painted, so the page opens in the right theme
       // instead of starting light and fading. React sets the same value once it
       // mounts, which is then no change at all — and so no transition.
+      // Christmas is a theme of its own, worn on the dark page (ThemeToggle.jsx)
       try {
         var saved = localStorage.getItem('theme')
+        // (as Christmas was kept before it was a theme of its own)
+        if (localStorage.getItem('festive') === 'christmas') saved = 'christmas'
         document.documentElement.setAttribute(
           'data-theme',
-          saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : 'auto',
+          saved === 'christmas' ? 'dark' : saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : 'auto',
         )
+        if (saved === 'christmas') document.documentElement.setAttribute('data-festive', 'christmas')
       } catch (e) {
         document.documentElement.setAttribute('data-theme', 'auto')
       }
@@ -113,6 +117,15 @@
            thick glass bends what is seen through its edges, with the
            outline of the letters kept crisp; and a gloss along the edges
            that face the light. -->
+      <!-- The Christmas titles' letters with their corners rounded off
+           (index.css, .xmas-title): blurred a little and cut back to a sharp
+           edge, so every corner comes out round, as the glass letters' were -->
+      <filter id="xmas-round" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="soft" />
+        <feComponentTransfer in="soft">
+          <feFuncA type="linear" slope="10" intercept="-4.2" />
+        </feComponentTransfer>
+      </filter>
       <filter id="lg-letters" x="-4%" y="-14%" width="108%" height="128%" color-interpolation-filters="sRGB">
         <!-- First the wave: the streaks in the texture are drawn straight,
              and a broad, slow swell bends them into a ribbon that rises and

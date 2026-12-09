@@ -3764,3 +3764,197 @@ html.theme-snap .glass.nav-glass.theme-orb {
   overflow: hidden;
 }
 .tanks-stage:fullscreen { background: var(--bg); }
+
+
+/* CHRISTMAS — a theme of its own (ThemeToggle.jsx): the dark page
+   (data-theme='dark') dressed for the season (data-festive; the wallpaper
+   takes its own colours in wallpaper.js) — berry red, pine green and candle
+   gold on a winter night of deep spruce. */
+:root[data-festive='christmas'][data-theme='dark'] {
+  --bg: #11251f;
+  --vivid-a: #e04656;
+  --vivid-b: #2fb36c;
+  --flip-ring: #ff9aa5;
+  --lg-band: rgba(220, 180, 120, 0.12);
+  --lg-rim: rgba(240, 204, 146, 0.85);
+  --lg-rim-far: rgba(240, 204, 146, 0.35);
+  --lg-glint: rgba(255, 222, 172, 0.4);
+  --lg-cast: rgba(220, 70, 82, 0.13);
+  --gt-ink: rgba(244, 234, 222, 0.92);
+  --gt-ink-foot: rgba(232, 204, 194, 0.9);
+  --gt-light: rgba(255, 250, 240, 1);
+  --gt-sheen: rgba(255, 238, 214, 0.95);
+  --gt-sheen-2: rgba(120, 220, 150, 0.95);
+  --gt-streak-1: rgba(240, 84, 96, 0.95);
+  --gt-streak-2: rgba(90, 210, 130, 0.9);
+  --silk-1: #1f6b45;
+  --silk-2: #d63a4f;
+  --silk-3: #e0b04a;
+  --silk-4: #145a3a;
+  --band-bg: #1a2622;
+  --band-vivid-a: #e04656;
+  --band-vivid-b: #2fb36c;
+  --band-silk-1: #1f6b45;
+  --band-silk-2: #d63a4f;
+  --band-silk-3: #e0b04a;
+  --band-silk-4: #145a3a;
+  --band-gt-ink: rgba(244, 234, 222, 0.92);
+  --band-gt-ink-foot: rgba(232, 204, 194, 0.9);
+  --band-gt-light: rgba(255, 250, 240, 1);
+  --band-gt-sheen: rgba(255, 238, 214, 0.95);
+  --band-gt-sheen-2: rgba(120, 220, 150, 0.95);
+  --band-gt-streak-1: rgba(240, 84, 96, 0.95);
+  --band-gt-streak-2: rgba(90, 210, 130, 0.9);
+  --band-lg-band: rgba(220, 180, 120, 0.12);
+  --band-lg-rim: rgba(240, 204, 146, 0.85);
+  --band-lg-rim-far: rgba(240, 204, 146, 0.35);
+  --band-lg-glint: rgba(255, 222, 172, 0.4);
+  --band-lg-cast: rgba(220, 70, 82, 0.13);
+}
+
+/* the hat, worn: its brim across the top of the circle and past both its
+   edges, the cap above and its tip hanging down the right, the whole of it
+   leaning a little to the right about the circle's middle, as a Santa hat
+   sits; put by while the menu opens out of the circle. Laid so its
+   drawing's (28, 42) is the circle's middle. */
+.theme-hat {
+  position: absolute;
+  left: -6px;
+  bottom: 6px;
+  transform: rotate(9deg) scale(0.84);
+  /* (about the middle of its brim, so the brim stays where it sits) */
+  transform-origin: 28px 27px;
+  pointer-events: none;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.25));
+  transition: opacity 0.18s ease, transform 0.3s cubic-bezier(0.34, 1.5, 0.6, 1);
+  z-index: 1;
+}
+.theme-hat-away { opacity: 0; transform: rotate(9deg) translateY(-4px) scale(0.76); }
+
+/* the snow (Snowfall.jsx): over everything, catching nothing; under the
+   bar and the theme switch */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 90;
+}
+.pool-playing .snowfall { display: none; }
+
+/* the snow along the tops of the boxes at Christmas (snowcaps.js), over the
+   box's top edge from above. A carousel's card lets it show over its top
+   then (the card's picture rounds its own lower corners, Carousel.jsx). */
+.snowcap {
+  position: absolute;
+  top: -10px;
+  height: 12px;
+  background: no-repeat 0 0 / 100% 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+.snowcap-host { position: relative; }
+/* a candy cane stuck in a box's snow, standing up out of it, its foot in
+   the drift above the box's edge, so it never shows below (snowcaps.js) */
+.snowcap-cane {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  height: 46px;
+  pointer-events: none;
+  z-index: 2;
+}
+.snowcap-cane svg { display: block; }
+:root[data-festive='christmas'] .carousel-card { overflow: visible !important; }
+
+/* the strings of lights at Christmas (lights.js), hung along the tops of
+   the boxes under their snow; each bulb twinkling in its own time */
+.xmas-lights {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  line-height: 0;
+  z-index: 2;
+}
+.xmas-lights svg { display: block; overflow: visible; }
+.xmas-bulb { animation-name: xmas-twinkle; animation-iteration-count: infinite; animation-direction: alternate; animation-timing-function: ease-in-out; }
+@keyframes xmas-twinkle {
+  from { opacity: 1; }
+  to { opacity: 0.62; }
+}
+/* the ornaments among them, each swaying a little from its hook */
+.xmas-ornament { animation: xmas-sway 4s ease-in-out infinite alternate; }
+@keyframes xmas-sway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(4deg); }
+}
+.pool-playing .xmas-lights { display: none; }
+@media (prefers-reduced-motion: reduce) { .xmas-bulb, .xmas-ornament { animation: none; } }
+
+/* CHRISTMAS: THE BOXES AND THE TITLES. The boxes of words stand solid in
+   the season's spruce rather than as glass. The big titles lose their glass
+   (glass-titles.js stands it down) for festive letters (xmas-titles.js
+   lays them over the title's own, which stay in the page to be read and
+   selected): word by word, snow white into berry red, then mint into pine
+   green, their corners rounded as the glass letters' were, and on the
+   wallpaper outlined in ink as the Santa hat is. */
+:root[data-festive='christmas'] {
+  --xmas-box: #1a3a2f;
+  --xmas-box-edge: rgba(255, 255, 255, 0.09);
+  --xmas-box-shade: rgba(0, 0, 0, 0.45);
+  --xmas-word-r: linear-gradient(160deg, #ffffff 12%, #ff8ea2 88%);
+  --xmas-word-g: linear-gradient(160deg, #d2fbe0 10%, #43c274 90%);
+  --xmas-title-shade: rgba(0, 0, 0, 0.35);
+}
+:root[data-festive='christmas'] .glass.about-panel,
+:root[data-festive='christmas'] .glass.text-panel,
+:root[data-festive='christmas'] .glass.shop-card:not(.panel-bright),
+:root[data-festive='christmas'] .home-backdrop .text-chip {
+  --panel-a: var(--xmas-box);
+  --panel-b: var(--xmas-box);
+  background: var(--xmas-box) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: inset 0 0 0 1px var(--xmas-box-edge), 0 12px 30px -12px var(--xmas-box-shade) !important;
+}
+:root[data-festive='christmas'] .glass.about-panel::after,
+:root[data-festive='christmas'] .glass.text-panel::after,
+:root[data-festive='christmas'] .glass.shop-card:not(.panel-bright)::after,
+:root[data-festive='christmas'] .glass.about-panel::before,
+:root[data-festive='christmas'] .glass.text-panel::before,
+:root[data-festive='christmas'] .glass.shop-card:not(.panel-bright)::before { display: none !important; }
+:root[data-festive='christmas'] .glass-title {
+  color: transparent !important;
+  /* (a soft shadow under the festive letters, not the glass's own) */
+  text-shadow: 0 2px 6px var(--xmas-title-shade) !important;
+}
+:root[data-festive='christmas'] .glass-title::before,
+:root[data-festive='christmas'] .glass-title::after { display: none !important; }
+.xmas-title { display: none; }
+:root[data-festive='christmas'] .xmas-title {
+  display: block;
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: inherit;
+  /* (its lines broken where the title's own are, xmas-titles.js) */
+  white-space: nowrap;
+  text-shadow: none;
+  pointer-events: none;
+  z-index: 2;
+  /* the letters' corners rounded (index.html, #xmas-round), and the ink
+     round them */
+  filter: url(#xmas-round) drop-shadow(0 0 0.7px rgba(52, 8, 18, 0.95)) drop-shadow(0 0 0.7px rgba(52, 8, 18, 0.95));
+}
+:root[data-festive='christmas'] :is(.about-panel, .text-panel, .shop-card) .xmas-title {
+  filter: url(#xmas-round);
+}
+.xmas-word {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.xmas-word-r { background-image: var(--xmas-word-r); }
+.xmas-word-g { background-image: var(--xmas-word-g); }

@@ -1,9 +1,13 @@
 // src/components/ThemeToggle.jsx
 import { useState, useEffect } from 'react'
 import { flushSync } from 'react-dom'
-import { Sun, Moon } from 'lucide-react'
+import { Sun, Moon, TreePine } from 'lucide-react'
+import Snowfall from './Snowfall'
 
+// Christmas a theme of its own: the dark page in the season's colours, with
+// snow falling, lights and canes on the boxes, and the hat on the circle
 const options = [
+  { value: 'christmas', Icon: TreePine, label: 'Christmas', fill: 'none' },
   { value: 'auto',  symbol: '◐',   label: 'Auto'  },
   { value: 'light', Icon: Sun,     label: 'Light', fill: 'currentColor' },
   { value: 'dark',  Icon: Moon,    label: 'Dark',  fill: 'none' },
@@ -18,19 +22,41 @@ const FOLD_MS = 200
 // Kept in step with the snippet in index.html, which reads the same key before
 // the page is painted.
 const STORE_KEY = 'theme'
+// (where Christmas was kept when it was worn over a theme: read once, as
+// the Christmas theme, and cleared)
+const OLD_FESTIVE_KEY = 'festive'
 
 const savedTheme = () => {
   // Storage throws in private windows and when it is full, and a theme is not
   // worth a blank page.
   try {
+    if (localStorage.getItem(OLD_FESTIVE_KEY) === 'christmas') return 'christmas'
     const saved = localStorage.getItem(STORE_KEY)
-    if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved
+    if (saved === 'light' || saved === 'dark' || saved === 'auto' || saved === 'christmas') return saved
   } catch { /* fall through to auto */ }
   return 'auto'
 }
 
+// A theme put on the page: Christmas is the dark page with the season's
+// dress over it (data-festive, which the season's colours, snow, lights and
+// glass all look for)
+const wear = (value) => {
+  const root = document.documentElement
+  root.setAttribute('data-theme', value === 'christmas' ? 'dark' : value)
+  if (value === 'christmas') root.setAttribute('data-festive', 'christmas')
+  else root.removeAttribute('data-festive')
+}
+
+// The Santa hat's fur (see the hat below): the brim one smooth rounded band
+// along a curve that follows the top of the circle, as a brim sits round a
+// head, and the bobble a round ball at the tip
+const BRIM = 'M 5 33 Q 28 18 51 33'
+const BOBBLE = { x: 57.2, y: 31.5, r: 5.2 }
+const INK = '#3b0c15'           // the hat's outline, drawn as a cartoon's is
+
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(savedTheme)
+  const festive = theme === 'christmas'
   const [open, setOpen] = useState(false)
   // Still on the page while it folds away, after `open` has gone false
   const [shown, setShown] = useState(false)
@@ -41,9 +67,10 @@ export default function ThemeToggle() {
   const [circleHover, setCircleHover] = useState(false)
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
+    wear(theme)
     try {
       localStorage.setItem(STORE_KEY, theme)
+      localStorage.removeItem(OLD_FESTIVE_KEY)
     } catch { /* the choice simply will not survive a reload */ }
   }, [theme])
 
@@ -86,7 +113,7 @@ export default function ThemeToggle() {
     root.classList.add('theme-snap')
     const turn = document.startViewTransition(() => {
       flushSync(() => setTheme(value))
-      root.setAttribute('data-theme', value)
+      wear(value)
     })
     turn.finished.finally(() => root.classList.remove('theme-snap'))
   }
@@ -96,7 +123,7 @@ export default function ThemeToggle() {
   // swell of the circle and a ring of light let go from it (.theme-flip)
   const [flips, setFlips] = useState(0)
   const flip = () => {
-    const showingDark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    const showingDark = theme === 'dark' || theme === 'christmas' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     setChosen(true)
     setFlips((n) => n + 1)
     setOpen(false)
@@ -128,7 +155,7 @@ export default function ThemeToggle() {
         className={`glass glass-vivid nav-glass theme-orb${flips ? ' theme-flip' : ''}`}
         role="button"
         tabIndex={0}
-        aria-label={`Switch to ${(theme === 'dark' || (theme === 'auto' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)) ? 'light' : 'dark'} mode`}
+        aria-label={`Switch to ${(theme === 'dark' || theme === 'christmas' || (theme === 'auto' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)) ? 'light' : 'dark'} mode`}
         onClick={flip}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip() } }}
         onMouseEnter={() => setCircleHover(true)}
@@ -157,6 +184,30 @@ export default function ThemeToggle() {
         </span>
       </div>
 
+      {/* At Christmas, a Santa hat worn on the circle, put by while the menu is open */}
+      {festive && (
+        // A cartoon Santa hat worn on the circle as if it were a head (its
+        // middle at (28, 42) here, its edge 22 out), every part outlined: a
+        // smooth fur brim resting round the top of it, its ends just past
+        // the sides, with a shadow where it sits; the red cap above, folding
+        // over to the right with its tail hanging down past the brim's end,
+        // a deeper red in the fold, and a round bobble on the tip
+        <svg className={`theme-hat${open ? ' theme-hat-away' : ''}`} width="66" height="60" viewBox="0 0 66 60" aria-hidden="true">
+          <path d="M9 29 C 9.5 16, 18 6.5, 30 5 C 41 3.6, 50 8.5, 54.5 16.5 C 57 21, 57.6 25.5, 56.6 30 C 55 25.8, 52.5 21.8, 49.2 19.6 C 47.4 18.4, 46.1 19.2, 45.7 21 C 45.2 23.5, 45.3 26, 46 28 Z" fill="#dc2a40" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M39 8 C 43.5 10.5, 46.3 14.5, 45.7 21 C 45.2 23.5, 45.3 26, 46 28 L 40 28 C 41.8 21, 42 14, 39 8 Z" fill="#a8172c" />
+          <path d="M49.2 19.6 C 52.5 21.8, 55 25.8, 56.6 30 C 57.2 27, 57 24, 56 21.5 C 54 20, 51.6 19.4, 49.2 19.6 Z" fill="#b81c31" />
+          <path d="M14 22 C 15.6 14, 21 8.8, 28.5 7.2" stroke="rgba(255,255,255,0.45)" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d={BRIM} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth="11" strokeLinecap="round" transform="translate(0 2.4)" />
+          <path d={BRIM} fill="none" stroke={INK} strokeWidth="12.6" strokeLinecap="round" />
+          <path d={BRIM} fill="none" stroke="#d8cfc4" strokeWidth="9.8" strokeLinecap="round" transform="translate(0 0.6)" />
+          <path d={BRIM} fill="none" stroke="#fdfbf7" strokeWidth="8.6" strokeLinecap="round" transform="translate(0 -0.5)" />
+          <circle cx={BOBBLE.x} cy={BOBBLE.y} r={BOBBLE.r + 1.4} fill={INK} />
+          <circle cx={BOBBLE.x} cy={BOBBLE.y + 0.6} r={BOBBLE.r} fill="#d8cfc4" />
+          <circle cx={BOBBLE.x - 0.3} cy={BOBBLE.y - 0.5} r={BOBBLE.r - 0.6} fill="#fdfbf7" />
+        </svg>
+      )}
+      {festive && <Snowfall />}
+
       {/* Expanded menu — opens up out of the circle on hover, its choices
           arriving from the bottom up, and folds back down when left */}
       {shown && (
@@ -183,6 +234,7 @@ export default function ThemeToggle() {
             transition: 'transform 0.25s ease, opacity 0.2s ease',
             pointerEvents: 'none',
           }} />
+
 
           {options.map((option, index) => (
             <button

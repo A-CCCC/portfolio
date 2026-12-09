@@ -209,14 +209,14 @@ function silk(el, panel, read = readSilk(el)) {
   el.setAttribute('data-wave', '')
 }
 
-// When the theme turns over, the silk is recoloured in the new theme's
+// When the theme turns over (or the season, data-festive), the silk is recoloured in the new theme's
 // colours (its folds kept), once the cross-fade has run.
 if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
   new MutationObserver(() => {
     const els = [...document.querySelectorAll('[data-wave]')]
     const reads = els.map(readSilk)
     els.forEach((el, i) => silk(el, el.classList.contains('glass-panel'), reads[i]))
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-festive'] })
 }
 
 function gather() {

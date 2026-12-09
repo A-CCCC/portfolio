@@ -35,6 +35,8 @@ export function startGlassTitles() {
       if (el.closest('.page-ghost')) continue
       layer.add(el, {
         letters: true,
+        // (at Christmas the title is festive letters instead, xmas-titles.js)
+        skip: () => document.documentElement.dataset.festive === 'christmas',
         // on a page with a wallpaper, the wallpaper through the letters — in
         // the other theme's colours inside a band painted the page's inverse
         wallBehind: (el) => {

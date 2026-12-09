@@ -198,6 +198,9 @@ export default function Carousel({ items }) {
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
+            // (its own lower corners the card's, for when the card lets
+            // something show past its edge: the snow at Christmas)
+            borderRadius: '0 0 28px 28px',
           }}>
             {item.image
               ? <img src={item.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
