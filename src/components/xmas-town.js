@@ -35,6 +35,10 @@ const WALLS = [['#7a2433', '#5c1825'], ['#25574a', '#1a4036'], ['#2c3f63', '#1f2
 const DOORS = ['#3b1a12', '#5a1622', '#173a2c', '#1e2a44']
 // roofs: dark brown, rust, slate, plum (each edged a shade lighter)
 const ROOFS = [['#2a1e22', '#4a3236'], ['#5a2e1c', '#8a4a26'], ['#26303e', '#3e4c60'], ['#3a1f30', '#5c3449']]
+// the chimney smoke: how long a puff takes to rise and go, and how many are
+// on their way at once
+const SMOKE_S = 6.4
+const PUFFS = 4
 const SNOW = '#eef3f8', SNOW_SHADE = '#c9d6e3'
 const LIGHTS = ['#ff3b4f', '#2ee06f', '#4d9cff', '#ffc233', '#ff5fcf']
 const f = (v) => v.toFixed(1)
@@ -74,8 +78,17 @@ function house(x, w, base, rand, o = {}) {
     // a wisp of smoke
     high = Math.min(high, cTop - 3)
     if (rand() < 0.7) {
-      high = Math.min(high, cTop - 34)
-      out += `<g class="xmas-smoke" fill="rgba(210,220,230,0.16)"><circle cx="${f(cx + 2)}" cy="${f(cTop - 9)}" r="4"/><circle cx="${f(cx + 7)}" cy="${f(cTop - 17)}" r="5.5"/><circle cx="${f(cx + 14)}" cy="${f(cTop - 27)}" r="7"/></g>`
+      // (room for the puffs as they rise: index.css, .xmas-puff)
+      high = Math.min(high, cTop - 40)
+      // puffs rising from the chimney's mouth one after another, each
+      // drifting up and off with the wind, swelling and thinning as it goes
+      // (index.css, .xmas-puff); each chimney at its own point in the cycle
+      const phase = rand() * SMOKE_S
+      let puffs = ''
+      for (let k = 0; k < PUFFS; k += 1) {
+        puffs += `<circle class="xmas-puff" cx="${f(cx + 1)}" cy="${f(cTop - 6)}" r="4" style="animation-delay:${(-(phase + (k * SMOKE_S) / PUFFS)).toFixed(2)}s"/>`
+      }
+      out += `<g class="xmas-smoke" fill="rgba(214,222,232,0.24)">${puffs}</g>`
     }
   }
   // walls, shaded on one side

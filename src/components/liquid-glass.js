@@ -591,17 +591,31 @@ export function mountLiquidGlass({ backdropOf, live = false }) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-  // Images a lens brings with it, uploaded once each
+  // Images a lens brings with it, uploaded once each — drawn out to a bitmap
+  // first, as the silks are (below). Handed over as it stood, a picture
+  // Safari had loaded but not yet decoded went up empty, and the empty one
+  // was kept as the picture: a bubble on an iPhone stayed blank for good
+  // (the one showing Darth Vader, its picture also the featured card's).
   const images = new Map()
   const imageTexture = (img) => {
     if (!img.complete || !img.naturalWidth) return null
-    let t = images.get(img.currentSrc || img.src)
-    if (t) return t
-    t = upload(img)
-    images.set(img.currentSrc || img.src, t)
-    return t
+    const key = img.currentSrc || img.src
+    let e = images.get(key)
+    if (!e) {
+      e = { tex: null }
+      images.set(key, e)
+      const done = async () => {
+        if (!alive) return
+        let src = img
+        try { if (window.createImageBitmap) src = await createImageBitmap(img) } catch { /* the image itself, then */ }
+        e.tex = upload(src)
+        if (src !== img) src.close?.()
+        hotUntil = performance.now() + 200
+      }
+      ;(img.decode ? img.decode() : Promise.resolve()).then(done, done)
+    }
+    return e.tex
   }
-
   // An image by its URL (a title's silk), loaded once and uploaded once
   // — and drawn out to a bitmap first, away from the frame. Most of these are
   // drawings (SVG: the wallpaper behind a title or a row of cards), and
@@ -1259,7 +1273,9 @@ export function mountLiquidGlass({ backdropOf, live = false }) {
         hotUntil = now + 120
       }
       if (flashing || (silkFade >= 0 && silkFade < 1)) hotUntil = now + 120
-      const pic = s.image ? !!(s.image(s.el)?.complete) : 0
+      // (drawn again once its picture is up, which is a moment after it loads)
+      const shown = s.image && s.image(s.el)
+      const pic = shown ? (imageTexture(shown) ? 1 : 0) : 0
       const rest = `${Math.round(Math.log(cw) * 50)}|${Math.round(Math.log(ch) * 50)}|${dark.toFixed(2)}|${silkFade.toFixed(2)}|${s.silkNow?.tex ? 1 : 0}|${flashing ? now : 0}|${pic}|${dpr}|${s.skip ? s.skip(s.el) : 0}|${s.lens.toFixed(3)}|${s.wall ? wallAt(s, r) : ''}|${s.behindKey || ''}|${s.behindUrl && urlTexture(s.behindUrl) ? 1 : 0}|${s.stripKey || ''}|${s.stripUrl && urlTexture(s.stripUrl) ? 1 : 0}`
       // The light's direction to it matters only once it has turned by a
       // couple of degrees: in quarter degrees, a card going up the screen

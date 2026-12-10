@@ -45,7 +45,7 @@ export default function Projects() {
 
   return (
     // on the site's wallpaper, as the home page is (.home-backdrop)
-    <div className="home-backdrop hub-page" style={{ color: 'var(--text)', fontFamily: 'system-ui' }}>
+    <div className="home-backdrop" style={{ color: 'var(--text)', fontFamily: 'system-ui' }}>
 
       <div style={{
         height: 'var(--screen)',

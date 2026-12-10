@@ -57,6 +57,19 @@ const XMAS_DARK = {
   shadows: ['#010605'], shadowA: 0.55,
   snow: ['#e4ebf2', 'rgba(4, 14, 12, 0.45)'],
 }
+// and the same night in the other colour, for the hubs' bands painted the
+// inverse of the page (as the light page's are painted in the dark's): berry
+// red where the night is spruce, the greens and the reds traded, the gold
+// as it was (not drawn while the bands are the page's own colour; to put
+// them back, wear drawn(host, [XMAS_RED])[0] as --home-wall-red in paper()
+// and paint the bands with it in index.css)
+const XMAS_RED = {
+  ground: '#2a1018',
+  gold: ['#a8283f', '#741a2c'], cream: ['#4a1a26', '#33121b'], coral: ['#2f9a62', '#1b6a43'],
+  peach: ['#2a7a52', '#174f35'], apricot: ['#8e2236', '#5c1424'], amber: ['#d4952a', '#94611a'], honey: ['#c8445a', '#8e2a3e'],
+  shadows: ['#080102'], shadowA: 0.55,
+  snow: ['#e4ebf2', 'rgba(14, 4, 6, 0.45)'],
+}
 const festive = () => typeof document !== 'undefined' && document.documentElement.dataset.festive === 'christmas'
 // the colours for a theme, as the season has them
 const paletteFor = (dark) => (festive() ? (dark ? XMAS_DARK : XMAS_LIGHT) : (dark ? DARK : LIGHT))
@@ -447,14 +460,15 @@ function ornament(pat, k, s, id, palette, covers) {
   let ridges = ''
   for (let i = 1; i < 6; i += 1) { const x = cx - cw / 2 + (cw * i) / 6; ridges += `M ${f(x)} ${f(top + 1.2)} L ${f(x)} ${f(foot - ry * 0.06)} ` }
   // (the thread drawn apart, behind every shape on the page: it rises out of
-  // sight behind whatever lies over it, rather than across it — scene())
+  // sight behind whatever lies over it, rather than across it — except over
+  // a shape the ball itself lies on, where it is drawn with the ball: scene())
   const thread = `<rect x='${f(cx - 0.45)}' y='${f(ly - lr - ry * 1.7)}' width='0.9' height='${f(ry * 1.7)}' fill='url(#${id}t)'/>`
   const over = `<circle cx='${f(cx)}' cy='${f(ly)}' r='${f(lr)}' fill='none' stroke='${METAL[2]}' stroke-width='${f(cw * 0.075)}'/>`
     + `<rect x='${f(cx - cw / 2)}' y='${f(top)}' width='${f(cw)}' height='${f(ch)}' rx='1.2' fill='url(#${id}m)'/>`
     + `<path d='${ridges}' stroke='#6e4c14' stroke-opacity='0.45' stroke-width='0.7'/>`
     + `<rect x='${f(cx - cw * 0.56)}' y='${f(foot - ry * 0.055)}' width='${f(cw * 1.12)}' height='${f(ry * 0.065)}' rx='${f(ry * 0.03)}' fill='url(#${id}m)'/>`
     + `<path d='M ${f(cx - cw / 2 - 0.6)} ${f(top + 1.4)} C ${f(cx - cw * 0.45)} ${f(top - 2.2)}, ${f(cx - cw * 0.1)} ${f(top - 3)}, ${f(cx + cw * 0.05)} ${f(top - 2.4)} C ${f(cx + cw * 0.25)} ${f(top - 3.2)}, ${f(cx + cw * 0.5)} ${f(top - 1.6)}, ${f(cx + cw / 2 + 0.6)} ${f(top + 1.4)} Z' fill='${snow}'/>`
-  return { defs: defs + `<g id='${id}h'>${thread}</g>`, under, over }
+  return { defs: defs + `<g id='${id}h'>${thread}</g>`, under, over, cap: [cx, top + ch / 2] }
 }
 
 // WHERE SHAPES MEET, the snow gathers, as it does against a wall in a field:
@@ -647,6 +661,20 @@ function driftsIn(host, x, y, w, h) {
   return paths
 }
 
+// Whether a point (in a shape's own units) is inside its outline
+let probe = null
+const outlines = new Map()
+function inside(d, x, y) {
+  if (!probe) probe = document.createElement('canvas').getContext('2d')
+  let path = outlines.get(d)
+  if (!path) {
+    path = new Path2D(d)
+    if (outlines.size > 200) outlines.clear()
+    outlines.set(d, path)
+  }
+  return probe.isPointInPath(path, x, y)
+}
+
 function scene(host, palette, x, y, w, h) {
   const pat = host.__pattern
   // the window as the unmirrored shapes see it
@@ -658,6 +686,9 @@ function scene(host, palette, x, y, w, h) {
   // the threads the ornaments hang by, under everything: seen only where
   // nothing lies over them (ornament())
   let threads = ''
+  // the shapes laid so far, for a ball to find which it lies on
+  const laid = []
+  const clips = new Map()
   // the rows of the pattern the window reaches (no shape reaches more than
   // a quarter of the depth past its own row)
   const r0 = Math.floor((y - 300) / DEEP), r1 = Math.floor((y + h + 300) / DEEP)
@@ -706,10 +737,31 @@ function scene(host, palette, x, y, w, h) {
       }
       for (let r = r0; r <= r1; r += 1) {
         for (const dx of across) {
+          if (bauble) {
+            threads += `<use href='#${id}h'${turn} x='${dx}' y='${r * DEEP}'/>`
+            // a ball lying over a shape drawn before it (its cap on the
+            // shape): its thread over that shape too, up to the shape's edge
+            const [ux, uy] = bauble.cap
+            const wx = turn ? W - (ux + dx) : ux + dx, wy = uy + r * DEEP
+            for (const o of laid) {
+              for (let rr = r0; rr <= r1; rr += 1) {
+                for (const ox of o.across) {
+                  const lx = o.turn ? W - wx - ox : wx - ox
+                  if (!inside(o.d, lx, wy - rr * DEEP)) continue
+                  const key = `${o.id} ${ox} ${rr}`
+                  if (!clips.has(key)) {
+                    clips.set(key, `t${k}-${clips.size}`)
+                    defs += `<clipPath id='${clips.get(key)}'><use href='#${o.id}'${o.turn} x='${ox}' y='${rr * DEEP}'/></clipPath>`
+                  }
+                  body += `<g clip-path='url(#${clips.get(key)})'><use href='#${id}h'${turn} x='${dx}' y='${r * DEEP}'/></g>`
+                }
+              }
+            }
+          }
           body += `<use href='#${href}'${turn} x='${dx}' y='${r * DEEP}' fill='url(#g${k})'${SHADOWS ? ` filter='url(#s${k})'` : ''}/>`
-          if (bauble) threads += `<use href='#${id}h'${turn} x='${dx}' y='${r * DEEP}'/>`
         }
       }
+      laid.push({ id, d, across, turn })
     }
     if (s.hero) {
       // the titles' bands: not mirrored with the shapes, and drawn just over
@@ -767,16 +819,16 @@ function ownBand(host) {
 // Drawn in pieces where the page holds the wallpaper still: the pattern
 // drawn once, for the rows the page shows, and laid down a piece at a time,
 // each piece set back by the scroll held still above it.
-function drawn(host) {
+function drawn(host, pals = [paletteFor(false), paletteFor(true)]) {
   const u = host.__unit, Hs = host.offsetHeight * u
   const x = host.__x, pw = host.offsetWidth * u
   const holds = host.__holds || []
   if (!holds.length) {
-    return [paletteFor(false), paletteFor(true)].map((pal) => `url("data:image/svg+xml,${encodeURIComponent(svgOf(host, pal, x, host.__offY, pw, Hs, pw, Hs))}")`)
+    return pals.map((pal) => `url("data:image/svg+xml,${encodeURIComponent(svgOf(host, pal, x, host.__offY, pw, Hs, pw, Hs))}")`)
   }
   const ends = [...holds.map((h) => h.bottom), host.offsetHeight]
   const y0 = host.__offY, rows = rowAt(host, host.offsetHeight) - y0
-  return [paletteFor(false), paletteFor(true)].map((pal) => {
+  return pals.map((pal) => {
     const { defs, body } = scene(host, pal, x, y0, pw, rows)
     let from = 0, laid = ''
     ends.forEach((end, i) => {

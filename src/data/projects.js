@@ -7,6 +7,11 @@
 // Add `photo: true` when a thumbnail is a photograph with its background still
 // in place. The bubble then fades the image out at the edges instead of cutting
 // a hard disc out of it. Cut-out renders should leave the flag off.
+//
+// Add `darkModel: true` when the model is itself black: on the dark themes it
+// all but vanished in its bubble, which read as empty. The bubble then shows
+// the same picture lit from behind (<slug>-lit-small.webp, made by
+// scripts/make-lit-bubble.py).
 
 import asset from '../lib-asset'
 
@@ -26,9 +31,9 @@ export const convenience = [
   // A near-black model: its bubble is backed in its own colour on the dark
   // page, or the model is lost against it (see ProjectBubbles)
   { label: 'Backup Camera Wiper', path: '/solutions/convenience/backup-camera-wiper', image: asset('/thumbnails/backup-camera-wiper.webp'), darkModel: true },
-  { label: 'Modular Car Container', path: '/solutions/convenience/modular-car-container', image: asset('/thumbnails/modular-car-container.webp') },
-  { label: 'Sunglasses Holder', path: '/solutions/convenience/sunglasses-holder', image: asset('/thumbnails/sunglasses-holder.webp') },
-  { label: 'Car Key Holder', path: '/solutions/convenience/car-key-holder', image: asset('/thumbnails/car-key-holder.webp') },
+  { label: 'Modular Car Container', path: '/solutions/convenience/modular-car-container', image: asset('/thumbnails/modular-car-container.webp'), darkModel: true },
+  { label: 'Sunglasses Holder', path: '/solutions/convenience/sunglasses-holder', image: asset('/thumbnails/sunglasses-holder.webp'), darkModel: true },
+  { label: 'Car Key Holder', path: '/solutions/convenience/car-key-holder', image: asset('/thumbnails/car-key-holder.webp'), darkModel: true },
   { label: 'Ketchup Extruder', path: '/solutions/convenience/ketchup-extruder', image: asset('/thumbnails/ketchup-extruder.webp') },
   // No thumbnail yet: the card says so until there is a render
   { label: 'Moth Trap', path: '/solutions/convenience/moth-trap', image: undefined },

@@ -391,6 +391,10 @@ function drawCast(slots) {
   return cast
 }
 
+// A project's picture at a bubble's size; a black model's lit from behind, or
+// on the dark bubbles it all but vanished (darkModel, data/projects.js)
+const bubbleSrc = (project) => project.image.replace('.webp', project.darkModel ? '-lit-small.webp' : '-small.webp')
+
 // Stand-in shown until a thumbnail is added — "Skeleton Barrel" becomes "SB".
 function initials(label) {
   return label
@@ -557,7 +561,7 @@ export default function ProjectBubbles() {
     const seen = new Set()
     const extras = shuffled(shown([...bubbleProjects, ...accessibility, ...clashRoyale, ...convenience, ...halloween, ...misc]))
       .filter((p) => !onScreen.has(p.label) && !seen.has(p.path) && seen.add(p.path))
-      .map((p, k) => ({ src: p.image.replace('.webp', '-small.webp'), label: p.label, hue: root.getPropertyValue(`--hue-${(k % HUES.length) + 1}`).trim() }))
+      .map((p, k) => ({ src: bubbleSrc(p), label: p.label, hue: root.getPropertyValue(`--hue-${(k % HUES.length) + 1}`).trim() }))
     // (the 8-ball, in a game of 8-ball: the Darth Vader helmet)
     const vader = halloween.find((p) => p.path.endsWith('/darth-vader') && p.image)
     const eight = vader ? { src: vader.image.replace('.webp', '-small.webp'), label: vader.label } : null
@@ -732,7 +736,7 @@ export default function ProjectBubbles() {
                     // The small variant: a bubble is never wider than about 140px, so the
               // full-size thumbnail would be eight oversized downloads on the
               // page a visitor sees first. See scripts/make-thumbnail.py.
-              src={project.image.replace('.webp', '-small.webp')}
+              src={bubbleSrc(project)}
                     alt=""
                     draggable={false}
                     style={{

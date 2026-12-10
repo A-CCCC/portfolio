@@ -4023,16 +4023,27 @@ html.theme-snap .glass.nav-glass.theme-orb {
 .xmas-town svg { display: block; overflow: visible; }
 /* (and a little more room over the footer for it) */
 :root[data-festive='christmas'] .home-backdrop::after { content: ''; display: block; height: 44px; }
-.xmas-smoke { animation: xmas-smoke 6s ease-in-out infinite alternate; }
-@keyframes xmas-smoke { from { transform: translateY(0); opacity: 0.7; } to { transform: translate(3px, -4px); opacity: 1; } }
-/* the footer as the road: asphalt, a faint dashed line down its middle
-   under the words */
-:root[data-festive='christmas'] .site-footer {
-  background:
-    repeating-linear-gradient(90deg, rgba(240, 214, 150, 0.32) 0 34px, transparent 34px 72px) 0 calc(100% - 10px) / 100% 3px no-repeat,
-    linear-gradient(#1a2124, #151b1e) !important;
+/* the chimneys' smoke rising: each puff from the chimney's mouth, up and off
+   with the wind, swelling and thinning till it is gone (xmas-town.js) */
+.xmas-puff {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: xmas-puff 6.4s cubic-bezier(0.3, 0.2, 0.5, 1) infinite;
 }
-@media (prefers-reduced-motion: reduce) { .xmas-smoke { animation: none; } }
+@keyframes xmas-puff {
+  0%   { transform: translate(0, 0) scale(0.55); opacity: 0; }
+  14%  { opacity: 1; }
+  60%  { opacity: 0.7; }
+  100% { transform: translate(13px, -26px) scale(1.8); opacity: 0; }
+}
+/* the footer as the ground under the town: a deep green below the snow,
+   the hills' own (dirt brown, #4a3324 to #382619, on trial before it) */
+:root[data-festive='christmas'] .site-footer {
+  background: linear-gradient(#1d4632, #15382a) !important;
+  border-top-color: rgba(255, 255, 255, 0.08) !important;
+}
+@media (prefers-reduced-motion: reduce) { .xmas-puff { animation: none; opacity: 0.6; } }
 :root[data-festive='christmas'] .carousel-card { overflow: visible !important; }
 
 /* the strings of lights at Christmas (lights.js), hung along the tops of
@@ -4045,10 +4056,35 @@ html.theme-snap .glass.nav-glass.theme-orb {
   z-index: 2;
 }
 .xmas-lights svg { display: block; overflow: visible; }
-.xmas-bulb { animation-name: xmas-twinkle; animation-iteration-count: infinite; animation-direction: alternate; animation-timing-function: ease-in-out; }
+/* the long strings across the hubs, at the edges between their bands */
+.xmas-garland { left: 0; right: 0; top: 2px; }
+/* (each bulb's twinkle: lit steady, then for a moment its glow swelling
+   a little and its glass a touch brighter, and back; each its own pace and moment,
+   --twinkle and --twinkle-at, from lights.js) */
+.xmas-glow, .xmas-flare {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: var(--twinkle, 4s);
+  animation-delay: var(--twinkle-at, 0s);
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+/* (the footer town's little lights, xmas-town.js, as they were: dimming
+   and brightening) */
+circle.xmas-bulb { animation-name: xmas-twinkle; animation-iteration-count: infinite; animation-direction: alternate; animation-timing-function: ease-in-out; }
 @keyframes xmas-twinkle {
   from { opacity: 1; }
   to { opacity: 0.62; }
+}
+.xmas-glow { animation-name: xmas-glow; }
+.xmas-flare { opacity: 0; animation-name: xmas-flare; }
+@keyframes xmas-glow {
+  0%, 70%, 100% { transform: scale(1); }
+  78% { transform: scale(1.22); }
+}
+@keyframes xmas-flare {
+  0%, 70%, 100% { opacity: 0; }
+  78% { opacity: 0.32; }
 }
 /* the ornaments among them, each swaying a little from its hook */
 .xmas-ornament { animation: xmas-sway 4s ease-in-out infinite alternate; }
@@ -4057,7 +4093,7 @@ html.theme-snap .glass.nav-glass.theme-orb {
   to { transform: rotate(4deg); }
 }
 .pool-playing .xmas-lights { display: none; }
-@media (prefers-reduced-motion: reduce) { .xmas-bulb, .xmas-ornament { animation: none; } }
+@media (prefers-reduced-motion: reduce) { circle.xmas-bulb, .xmas-glow, .xmas-flare, .xmas-ornament { animation: none; } }
 
 /* CHRISTMAS: THE BOXES AND THE TITLES. The boxes of words stand solid in
    the season's spruce rather than as glass. The big titles lose their glass
@@ -4084,11 +4120,20 @@ html.theme-snap .glass.nav-glass.theme-orb {
     rgba(9,27,21,0) 100%
   );
 }
-/* and the hubs' boxes (Projects, Solutions: each category's, and the line
-   under the title) berry red, where the rest of the site's are spruce —
-   the same dark box in the season's other colour */
-:root[data-festive='christmas'] .hub-page {
-  --xmas-box: #461b25;
+/* and the hubs' bands painted the inverse of the page (Projects,
+   Solutions): at Christmas not set apart at all, the page's own wallpaper
+   running on through them as if they were not there — one colour, the
+   page's (the night's red for them, XMAS_RED, is kept in wallpaper.js) */
+:root[data-festive='christmas'][data-theme='dark'] .home-backdrop [data-inverted] {
+  --band-bg: #11251f;
+  background-image: var(--home-wall-dark) !important;
+  background-position: var(--wall-at-x, 50%) calc(var(--wall-at-y, 50%) + var(--locked-by, 0px)) !important;
+  background-size: var(--wall-size, cover) !important;
+}
+:root[data-festive='christmas'][data-theme='dark'] .band-hold > i {
+  background-image: var(--home-wall-dark);
+  background-size: var(--wall-size, cover);
+  background-position: var(--wall-at-x, 50%) var(--band-y, 0px);
 }
 :root[data-festive='christmas'] .glass.about-panel,
 :root[data-festive='christmas'] .glass.text-panel,
