@@ -14,6 +14,13 @@
 // more every fifth round. Twelve arenas are made by hand (tanks-rules.js), and
 // after them they come round again, turned about, with new enemies in them.
 //
+// Two can also play one against one, each at their own computer: queued on
+// the server (worker/src/tanks.js), which pairs them, runs the match on these
+// same rules and sends each screen what happens, first to five rounds. And
+// a shop: the coins a game earns buy tanks built after the enemies (the
+// rocket tank's missiles, the banker's two bounces, the sapper's mines, the
+// hunter), to drive in the rounds or bring to a match.
+//
 // Drawn in the site's own look rather than Wii Play's: the arena floor the
 // page's colour, its walls blocks of the bright glass, the tanks the site's
 // colours. Its sounds are made as it plays (Web Audio), and can be turned off.
@@ -23,6 +30,7 @@ import { TYPE } from '../styles/type'
 import { useIsTouch, useIsShort } from '../hooks/useIsPhone'
 import * as R from './tanks-rules'
 import { floorPaper } from './wallpaper'
+import TankIcon from './TankIcon'
 
 const S = 40                          // px a square, before the screen's own scaling
 // The arena seen as Wii Play's is, from above and in front, the camera
@@ -42,6 +50,29 @@ const viewOf = (up) => {
 const VIEW = { flat: viewOf(false), up: viewOf(true) }
 const BEST_KEY = 'tanks-best'
 const SOUND_KEY = 'tanks-sound'
+// The shop: the coins earned playing, the tanks bought with them, and the one
+// driven; and what earns them (each enemy tank, each round cleared, each
+// round won one against one, and the match won)
+const COINS_KEY = 'tanks-coins'
+const OWNED_KEY = 'tanks-owned'
+const CHOSEN_KEY = 'tanks-chosen'
+const EARN = { kill: 1, clear: 2, round: 3, match: 5 }
+const readStore = (key, fallback) => { try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v) } catch { return fallback } }
+const writeStore = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)) } catch { /* kept for this visit only */ } }
+// a tank's numbers, for its place in the shop
+const statsOf = (k) => [
+  `Speed ${k.speed.toFixed(1)}`,
+  `${k.maxShells} ${k.shellSpeed > 7 ? 'missiles' : 'shells'}`,
+  k.bounces === 0 ? 'no bounce' : k.bounces === 1 ? '1 bounce' : `${k.bounces} bounces`,
+  `${k.mines} mines`,
+].join('  ·  ')
+// One against one: the server that pairs players and runs the match
+// (worker/src/tanks.js), on the site's own domain wherever the page is served
+// from (VITE_TANKS_SERVER to try a local one, ws://localhost:8799)
+const SERVER = import.meta.env.VITE_TANKS_SERVER
+  || (typeof location !== 'undefined' && location.hostname.endsWith('acsolutiondesigns.com') ? `wss://${location.host}` : 'wss://www.acsolutiondesigns.com')
+const BEHIND = 80                     // ms the screen is drawn behind the server's newest state, to glide between them
+const SEND_EVERY = 50                 // ms between sendings of what you are pressing
 // A screen taller than it is wide has the arena stood on end, you at the
 // bottom, so it is as big as the screen allows (the rules never know: only
 // the drawing, and which way the controls point, turn with it)
@@ -183,7 +214,31 @@ export default function TanksGame() {
     return () => { root.style.overflow = was; window.removeEventListener('keydown', key) }
   }, [full])
   const stickRefs = useRef({ move: null, aim: null })
-  const [hud, setHud] = useState({ phase: 'ready', round: 1, lives: LIVES, left: 1, kinds: [], extra: false, kills: 0 })
+  const [hud, setHud] = useState({
+    phase: 'ready', round: 1, lives: LIVES, left: 1, kinds: [], extra: false, kills: 0,
+    mode: 'solo', vphase: 'off', score: [0, 0], side: 0, winner: null, want: [false, false], brought: ['glass', 'glass'], vround: 0,
+  })
+  // the shop: coins, the tanks bought, and the one driven
+  const [coins, setCoins] = useState(() => Number(readStore(COINS_KEY, 0)) || 0)
+  const [owned, setOwned] = useState(() => { const o = readStore(OWNED_KEY, ['glass']); return Array.isArray(o) ? o : ['glass'] })
+  const [chosen, setChosen] = useState(() => { const c = readStore(CHOSEN_KEY, 'glass'); return R.GARAGE[c] ? c : 'glass' })
+  const chosenRef = useRef(chosen)
+  const [shop, setShop] = useState(false)
+  const shopRef = useRef(false)
+  useEffect(() => { shopRef.current = shop }, [shop])
+  const drive = (id) => {
+    setChosen(id); chosenRef.current = id; writeStore(CHOSEN_KEY, id)
+    game.current?.setTank()
+  }
+  const buy = (id) => {
+    const k = R.GARAGE[id]
+    if (!k || owned.includes(id) || coins < k.price) return
+    const left = coins - k.price
+    setCoins(left); writeStore(COINS_KEY, left)
+    const now = [...owned, id]
+    setOwned(now); writeStore(OWNED_KEY, now)
+    drive(id)
+  }
   const [best, setBest] = useState(readBest)
   const [sound, setSound] = useState(() => { try { return localStorage.getItem(SOUND_KEY) !== 'off' } catch { return true } })
   const soundOn = useRef(sound)
@@ -252,12 +307,13 @@ export default function TanksGame() {
     // --- the game around the rules: rounds, lives, and what is shown ---
     const G = {
       phase: 'ready', round: 1, lives: LIVES, timer: 0, extra: false, kills: 0,
-      rows: R.arenaFor(1), world: null, was: null,
+      rows: R.arenaFor(1), world: null, was: null, mode: 'solo',
     }
-    G.world = R.newRound(G.rows)
+    G.world = R.newRound(G.rows, new Set(), chosenRef.current)
     game.current = G
     const sfx = makeSounds()
     const play = (name, ...a) => { if (soundOn.current) sfx[name](...a) }
+    const earn = (n) => setCoins((c) => { const v = c + n; writeStore(COINS_KEY, v); return v })
     // the enemies still in the round, by kind, for the banner that starts it
     const kinds = () => {
       const by = new Map()
@@ -272,11 +328,12 @@ export default function TanksGame() {
     const show = () => setHud({
       phase: G.phase, round: G.round, lives: G.lives, extra: G.extra, kills: G.kills,
       left: R.enemiesLeft(G.world), kinds: kinds(),
+      mode: G.mode, vphase: V.phase, score: [...V.score], side: V.side, winner: V.winner, want: [...V.want], brought: [...V.brought], vround: V.round,
     })
     const begin = (round, fresh) => {
       G.round = round
       if (fresh) G.rows = R.arenaFor(round)
-      G.world = R.newRound(G.rows, fresh ? new Set() : G.world.down)
+      G.world = R.newRound(G.rows, fresh ? new Set() : G.world.down, chosenRef.current)
       G.phase = 'intro'
       G.timer = 2
       G.extra = false
@@ -286,9 +343,169 @@ export default function TanksGame() {
     G.start = () => { G.lives = LIVES; G.kills = 0; begin(1, true) }
     if (import.meta.env.DEV) { window.__tanks = G; G.begin = begin; G.input = input.current }   // (for trying rounds out while working on it)
     G.pause = (on) => {
+      // (a match online goes on regardless: only the mouse is let go)
+      if (G.mode === 'versus') { if (on) unlock(); return }
       if (on) unlock()
       if (on && G.phase !== 'paused' && G.phase !== 'ready' && G.phase !== 'over') { G.was = G.phase; G.phase = 'paused'; show() }
       else if (!on && G.phase === 'paused') { G.phase = G.was; show() }
+    }
+
+    // (a tank chosen in the shop between games: on the arena at once)
+    G.setTank = () => {
+      if (G.mode === 'solo' && (G.phase === 'ready' || G.phase === 'over')) G.world = R.newRound(G.rows, new Set(), chosenRef.current)
+    }
+
+    // --- one against one, online ---
+    // The match is run by the server (worker/src/tanks.js). Here what it sends
+    // is drawn, a moment behind its newest so the tanks glide from one state to
+    // the next (your turret turned to your mouse at once), and what you press
+    // is sent back to it.
+    const V = {
+      ws: null, phase: 'off', side: 0, round: 0, score: [0, 0], winner: null, want: [false, false],
+      brought: ['glass', 'glass'], states: [], aim: null, sentAt: 0, fire: false, mine: false,
+    }
+    const shut = () => {
+      const ws = V.ws
+      V.ws = null
+      if (ws) { ws.onclose = null; ws.onerror = null; ws.onmessage = null; try { ws.close() } catch { /* already gone */ } }
+    }
+    // (the line to the server gone, other than by the match ending)
+    const lost = (ws) => () => {
+      if (V.ws !== ws) return
+      V.ws = null
+      if (V.phase !== 'over' && V.phase !== 'left') { V.phase = 'error'; G.phase = 'vs'; unlock(); show() }
+    }
+    G.queue = () => {
+      shut()
+      if (soundOn.current) sfx.wake()
+      Object.assign(V, { phase: 'queue', round: 0, score: [0, 0], winner: null, want: [false, false], states: [] })
+      G.mode = 'versus'; G.phase = 'vs'
+      unlock(); show()
+      const ws = new WebSocket(`${SERVER}/api/tanks/queue`)
+      V.ws = ws
+      ws.onmessage = (m) => {
+        const d = JSON.parse(m.data)
+        if (d.type === 'matched') { shut(); join(d.room, d.side) }
+      }
+      ws.onclose = lost(ws); ws.onerror = lost(ws)
+    }
+    const join = (room, side) => {
+      V.side = side; V.phase = 'joining'; V.states = []
+      show()
+      const ws = new WebSocket(`${SERVER}/api/tanks/room/${room}?side=${side}&tank=${encodeURIComponent(chosenRef.current)}`)
+      V.ws = ws
+      ws.onmessage = (m) => heard(JSON.parse(m.data))
+      ws.onclose = lost(ws); ws.onerror = lost(ws)
+    }
+    G.leave = () => {
+      shut()
+      V.phase = 'off'; G.mode = 'solo'
+      G.phase = 'ready'; G.round = 1; G.rows = R.arenaFor(1)
+      G.world = R.newRound(G.rows, new Set(), chosenRef.current)
+      unlock(); show()
+    }
+    G.rematch = () => { if (V.ws?.readyState === 1) V.ws.send(JSON.stringify({ t: 'rematch' })) }
+    const heard = (d) => {
+      // (the other never came into the room: back in the queue for someone else)
+      if (d.type === 'no-show') { G.queue(); return }
+      if (d.type === 'left') { shut(); V.phase = 'left'; G.phase = 'vs'; unlock(); show(); return }
+      if (d.type === 'rematch') { V.want = d.want; show(); return }
+      if (d.type !== 'state') return
+      // a new round (or the first): its arena, and the two tanks, yours marked as yours
+      if (d.round !== V.round || !G.world.versus) {
+        V.round = d.round
+        V.brought = d.brought
+        G.world = R.newVersus(R.VERSUS[d.arena], d.brought)
+        G.world.versus = true
+        for (const t of G.world.tanks) t.player = t.side === V.side
+        V.states = []
+      }
+      const w = G.world
+      if (d.grid) for (let y = 0; y < R.ROWS; y += 1) for (let x = 0; x < R.COLS; x += 1) w.grid[y][x] = Number(d.grid[y * R.COLS + x])
+      // shells gone since the last state: burst where they were
+      const before = V.states[V.states.length - 1]
+      if (before) {
+        const still = new Set(d.shells.map((sh) => sh[0]))
+        for (const sh of before.d.shells) if (!still.has(sh[0])) R.puff(w, sh[1], sh[2], 5)
+      }
+      // what happened since, heard and seen
+      for (const e of d.ev) {
+        const t = w.tanks.find((k) => k.id === e.id)
+        if (e.e === 'fire') play('fire', t?.kind.shellSpeed > 7)
+        else if (e.e === 'bounce') play('bounce')
+        else if (e.e === 'clink') { play('clink'); R.puff(w, e.x, e.y, 8) }
+        else if (e.e === 'mine') play('mine')
+        else if (e.e === 'boom') { play('boom'); R.blastAt(w, e.x, e.y, R.BLAST_R) }
+        else if (e.e === 'kill') { play('boom'); if (t) { t.alive = false; R.blastAt(w, e.x, e.y, 1.1, t.kind.hue) } }
+      }
+      V.states.push({ at: performance.now(), d })
+      if (V.states.length > 12) V.states.shift()
+      // the match's turns: a banner for each, and coins for each round you take
+      const was = { phase: V.phase, winner: V.winner, score: V.score.join() }
+      V.phase = d.phase; V.winner = d.winner; V.score = d.score
+      if (d.rematch) V.want = d.rematch
+      G.phase = d.phase === 'play' ? 'play' : d.phase === 'intro' ? 'intro' : 'vs'
+      if (d.phase === 'point' && was.winner === null && d.winner !== null) {
+        if (d.winner === V.side) { play('win'); earn(EARN.round) } else if (d.winner >= 0) play('lose')
+      }
+      if (d.phase === 'over' && was.phase !== 'over') { unlock(); if (d.winner === V.side) earn(EARN.match) }
+      if (was.phase !== V.phase || was.winner !== V.winner || was.score !== V.score.join()) show()
+    }
+    const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+    const vsFrame = (now, dt) => {
+      const w = G.world
+      if (!w.versus || !V.states.length) return
+      // what you are pressing, to the server (a shot or a mine at once)
+      if (V.phase === 'play' && V.ws?.readyState === 1) {
+        const I = readInput()
+        V.fire = V.fire || I.fire; V.mine = V.mine || I.mine
+        V.aim = I.aim
+        if (now - V.sentAt >= SEND_EVERY || V.fire || V.mine) {
+          const r = (v) => (v == null ? undefined : Math.round(v * 1000) / 1000)
+          V.ws.send(JSON.stringify({ t: 'in', mx: r(I.move.x), my: r(I.move.y), ax: r(I.aim?.x), ay: r(I.aim?.y), f: V.fire ? 1 : 0, m: V.mine ? 1 : 0 }))
+          V.sentAt = now; V.fire = false; V.mine = false
+        }
+      } else V.aim = null
+      // the two states either side of a moment ago, and how far between them
+      const at = now - BEHIND
+      let a = V.states[0], b = null
+      for (const st of V.states) { if (st.at <= at) a = st; else { b = st; break } }
+      const k = b ? Math.max(0, Math.min(1, (at - a.at) / Math.max(1, b.at - a.at))) : 0
+      const B = b || a
+      const newest = V.states[V.states.length - 1].d
+      for (const t of w.tanks) {
+        const p = a.d.tanks.find((q) => q[0] === t.id)
+        if (!p) continue
+        const q = B.d.tanks.find((r) => r[0] === t.id) || p
+        const x = p[1] + (q[1] - p[1]) * k, y = p[2] + (q[2] - p[2]) * k
+        const moved = Math.hypot(x - t.x, y - t.y)
+        t.x = x; t.y = y
+        t.body = turn(p[3], q[3], k); t.turret = turn(p[4], q[4], k)
+        t.alive = !!newest.tanks.find((r) => r[0] === t.id)?.[5]
+        // (its tread marks, as the rules leave them)
+        if (moved > 0.0005 && moved < 1) {
+          t.travel += moved
+          if (t.travel - t.mark > 0.2) {
+            t.mark = t.travel
+            w.marks.push({ x: t.x, y: t.y, a: t.body, t: w.t })
+            if (w.marks.length > 900) w.marks.shift()
+          }
+        }
+      }
+      const me = w.tanks.find((t) => t.side === V.side)
+      if (me?.alive && V.aim) me.turret = Math.atan2(V.aim.y - me.y, V.aim.x - me.x)
+      const kindOf = (id) => w.tanks.find((t) => t.id === id)?.kind || R.GARAGE.glass
+      w.shells = a.d.shells.map((p) => {
+        const q = B.d.shells.find((r) => r[0] === p[0])
+        if (!q && b) return null
+        const r = q || p, kd = kindOf(p[5])
+        return { id: p[0], x: p[1] + (r[1] - p[1]) * k, y: p[2] + (r[2] - p[2]) * k, vx: r[3], vy: r[4], owner: p[5], hue: kd.hue, fast: kd.shellSpeed > 7 }
+      }).filter(Boolean)
+      const since = (now - B.at) / 1000
+      w.mines = B.d.mines.map((m) => ({ id: m[0], x: m[1], y: m[2], age: m[3] + since, owner: m[4], hue: kindOf(m[4]).hue }))
+      for (const sh of w.shells) if (Math.random() < 0.7) w.smoke.push({ x: sh.x, y: sh.y, age: 0 })
+      w.t += dt
+      R.settle(w, dt)
     }
 
     // --- the camera ---
@@ -628,17 +845,56 @@ export default function TanksGame() {
       ctx.beginPath(); ctx.ellipse(s.x + 0.06, s.y + 0.1, 0.15, 0.07, a, 0, Math.PI * 2); ctx.fill()
       plane(SHELL_Z)
       ctx.translate(s.x, s.y); ctx.rotate(a)
-      if (s.fast) {
-        // a rocket's flame behind it
-        const fl = ctx.createLinearGradient(-0.45, 0, -0.1, 0)
-        fl.addColorStop(0, 'rgba(255, 140, 60, 0)'); fl.addColorStop(1, 'rgba(255, 220, 120, 0.9)')
-        ctx.fillStyle = fl
-        ctx.beginPath(); ctx.moveTo(-0.45, 0); ctx.lineTo(-0.1, -0.06); ctx.lineTo(-0.1, 0.06); ctx.fill()
-      }
+      if (s.fast) { drawMissile(s); return }
       ctx.fillStyle = '#ffffff'
       ctx.beginPath(); ctx.roundRect(-0.14, -0.065, 0.28, 0.13, 0.065); ctx.fill()
       ctx.fillStyle = pal.resolve(s.hue)
       ctx.beginPath(); ctx.roundRect(-0.14, -0.065, 0.1, 0.13, [0.065, 0, 0, 0.065]); ctx.fill()
+    }
+    // A missile (the rocket tank's, and the dart's): a long white body with
+    // a pointed nose in its tank's colour, fins at its tail, and a flame
+    // roaring out behind it, flickering (drawn already turned its way, at
+    // the height of the barrels)
+    const drawMissile = (s) => {
+      const hue = pal.resolve(s.hue)
+      const flick = 0.8 + 0.2 * Math.sin(performance.now() / 28 + s.id * 1.7) + 0.08 * Math.sin(performance.now() / 11 + s.id)
+      const tail = -0.2, len = 0.46 * flick
+      // the flame: a soft glow, an orange plume, and a white-hot core
+      const glow = ctx.createRadialGradient(tail - 0.08, 0, 0, tail - 0.08, 0, 0.34)
+      glow.addColorStop(0, 'rgba(255, 190, 90, 0.55)'); glow.addColorStop(1, 'rgba(255, 120, 40, 0)')
+      ctx.fillStyle = glow
+      ctx.beginPath(); ctx.arc(tail - 0.08, 0, 0.34, 0, Math.PI * 2); ctx.fill()
+      const plume = ctx.createLinearGradient(tail - len, 0, tail, 0)
+      plume.addColorStop(0, 'rgba(255, 70, 20, 0)'); plume.addColorStop(0.5, 'rgba(255, 110, 30, 0.85)'); plume.addColorStop(1, 'rgba(255, 190, 70, 1)')
+      ctx.fillStyle = plume
+      ctx.beginPath(); ctx.moveTo(tail, -0.07)
+      ctx.quadraticCurveTo(tail - len * 0.55, -0.1, tail - len, 0)
+      ctx.quadraticCurveTo(tail - len * 0.55, 0.1, tail, 0.07); ctx.closePath(); ctx.fill()
+      const core = ctx.createLinearGradient(tail - len * 0.55, 0, tail, 0)
+      core.addColorStop(0, 'rgba(255, 240, 180, 0)'); core.addColorStop(1, 'rgba(255, 255, 235, 1)')
+      ctx.fillStyle = core
+      ctx.beginPath(); ctx.moveTo(tail, -0.035)
+      ctx.quadraticCurveTo(tail - len * 0.3, -0.045, tail - len * 0.55, 0)
+      ctx.quadraticCurveTo(tail - len * 0.3, 0.045, tail, 0.035); ctx.closePath(); ctx.fill()
+      // the fins, above and below its tail
+      ctx.fillStyle = shade(hue, -0.25)
+      for (const side of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(tail + 0.13, side * 0.055); ctx.lineTo(tail - 0.01, side * 0.15); ctx.lineTo(tail - 0.03, side * 0.055); ctx.closePath(); ctx.fill()
+      }
+      // its body, lit from above, and the nozzle
+      const body = ctx.createLinearGradient(0, -0.065, 0, 0.065)
+      body.addColorStop(0, '#ffffff'); body.addColorStop(0.55, '#e4e8ef'); body.addColorStop(1, '#a9b1bf')
+      ctx.fillStyle = body
+      ctx.beginPath(); ctx.roundRect(tail, -0.06, 0.34, 0.12, 0.03); ctx.fill()
+      ctx.fillStyle = '#5b6372'
+      ctx.fillRect(tail - 0.025, -0.045, 0.03, 0.09)
+      // the nose, in its tank's colour, and a band behind it
+      const nose = ctx.createLinearGradient(0, -0.06, 0, 0.06)
+      nose.addColorStop(0, shade(hue, 0.35)); nose.addColorStop(1, shade(hue, -0.3))
+      ctx.fillStyle = nose
+      ctx.beginPath(); ctx.moveTo(0.14, -0.06); ctx.quadraticCurveTo(0.27, -0.05, 0.31, 0); ctx.quadraticCurveTo(0.27, 0.05, 0.14, 0.06); ctx.closePath(); ctx.fill()
+      ctx.fillStyle = hue
+      ctx.fillRect(0.0, -0.06, 0.035, 0.12)
     }
     const drawSmoke = (w) => {
       plane(SHELL_Z)
@@ -761,6 +1017,7 @@ export default function TanksGame() {
       heldPointer()
       // (a click or a mine asked for between rounds is not saved for the next)
       if (G.phase !== 'play') { input.current.fire = false; input.current.mine = false }
+      if (G.mode === 'versus') { vsFrame(now, dt); draw(); return }
       if (G.phase === 'play' || G.phase === 'hit' || G.phase === 'clear') {
         const ev = R.step(G.world, dt, G.phase === 'play' ? readInput() : { move: { x: 0, y: 0 }, aim: null, fire: false, mine: false })
         let killed = false
@@ -773,7 +1030,7 @@ export default function TanksGame() {
           else if (e.type === 'kill') {
             killed = true
             play('boom')
-            if (!e.tank.player) G.kills += 1
+            if (!e.tank.player) { G.kills += 1; earn(EARN.kill) }
           }
         }
         if (killed) show()
@@ -784,6 +1041,7 @@ export default function TanksGame() {
           setTimeout(() => play('lose'), 500)
         } else if (R.enemiesLeft(G.world) === 0) {
           G.phase = 'clear'; G.timer = 2.4
+          earn(EARN.clear)
           if (G.round % 5 === 0 && G.lives < MAX_LIVES) { G.lives += 1; G.extra = true }
           show()
           play('win')
@@ -809,6 +1067,7 @@ export default function TanksGame() {
 
     // --- input ---
     const go = () => {
+      if (G.mode === 'versus' || shopRef.current) return false
       if (soundOn.current) sfx.wake()
       if (G.phase === 'ready' || G.phase === 'over') { G.start(); return true }
       if (G.phase === 'paused') { G.pause(false); return true }
@@ -818,6 +1077,7 @@ export default function TanksGame() {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.code === 'Escape' && performance.now() - freed < 400) return   // (the Escape that let the mouse go)
       if (e.code === 'Escape' && fullRef.current && !document.fullscreenElement) return   // (the Escape that leaves the window-filling full screen)
+      if (shopRef.current) return
       if (e.code === 'Escape' || e.code === 'KeyP') { G.pause(G.phase !== 'paused'); return }
       if (GAME_KEYS.has(e.code) || e.code === 'Enter') e.preventDefault()
       if (e.code === 'Enter' || e.code === 'Space') { if (go()) { lock(); return } }
@@ -877,7 +1137,7 @@ export default function TanksGame() {
       return best ? best.a : P.turret
     }
     const onTouchDown = (e) => {
-      if (e.pointerType !== 'touch' || e.target.closest('button, a')) return
+      if (e.pointerType !== 'touch' || e.target.closest('button, a, .tanks-shop')) return
       touchNow = true
       e.preventDefault()
       if (go()) return
@@ -942,6 +1202,7 @@ export default function TanksGame() {
     canvas.addEventListener('contextmenu', noMenu)
     return () => {
       cancelAnimationFrame(raf)
+      shut()
       document.removeEventListener('pointerlockchange', onLockChange)
       unlock()
       themeWatch.disconnect()
@@ -976,6 +1237,31 @@ export default function TanksGame() {
     },
     paused: { big: 'Paused', small: `${tap} or press P to carry on` },
   }[hud.phase]
+  // one against one: the score as you see it, and each side's tank
+  const vs = hud.mode === 'versus'
+  const mine = hud.score[hud.side] ?? 0, theirs = hud.score[1 - hud.side] ?? 0
+  const sides = R.sidesOf(hud.brought)
+  const you = sides[hud.side], them = sides[1 - hud.side]
+  const won = hud.winner === hud.side
+  const vsBanner = vs ? {
+    queue: { big: 'Finding an opponent', small: 'Waiting for someone else to join the queue. Keep this tab open.' },
+    joining: { big: 'Opponent found!', small: 'Joining the match' },
+    intro: {
+      big: `Round ${hud.vround}`, small: `${mine} – ${theirs}  ·  first to ${R.WIN_AT} wins`,
+      kinds: [{ name: `You (${you.name})`, hue: you.hue, n: 1 }, { name: `Them (${them.name})`, hue: them.hue, n: 1 }],
+    },
+    point: hud.winner === null ? null : {
+      big: won ? 'You took the round!' : hud.winner < 0 ? 'Both tanks hit' : 'They took the round',
+      small: `${mine} – ${theirs}${won ? `  ·  +${EARN.round} coins` : ''}`,
+    },
+    over: {
+      big: won ? 'You win!' : 'You lose',
+      small: `${mine} – ${theirs}${won ? `  ·  +${EARN.match} coins` : ''}. ${hud.want[hud.side] ? 'Waiting for them to say yes' : hud.want[1 - hud.side] ? 'They want a rematch!' : 'Rematch, or find someone new?'}`,
+    },
+    left: { big: 'Your opponent left', small: 'Find someone new, or go back to playing alone.' },
+    error: { big: "Couldn't reach the game server", small: 'Check your connection, and try again.' },
+  }[hud.vphase] : null
+  const shown = vs ? vsBanner : banner
   const how = touch
     ? 'Left thumb drives. Right thumb aims, and fires when you let go (or tap to fire at the nearest tank).'
     : 'WASD or the arrow keys to drive, the mouse to aim, click to fire, space for a mine. Esc frees the mouse; F for full screen.'
@@ -1014,9 +1300,12 @@ export default function TanksGame() {
           display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px 12px',
           marginBottom: 8, fontSize: TYPE.small, color: 'var(--text-muted)', letterSpacing: '0.08em',
         }}>
-          <span>GLASS TANKS</span>
+          <span>{vs ? 'GLASS TANKS  ·  1 V 1' : 'GLASS TANKS'}</span>
           <span style={{ whiteSpace: 'nowrap' }}>
-            ROUND {hud.round}{'   '}·{'   '}LIVES {Math.max(0, hud.lives)}{'   '}·{'   '}{hud.left} LEFT{best > 0 ? `   ·   BEST ${best}` : ''}
+            {vs
+              ? `YOU ${mine} – ${theirs} THEM   ·   FIRST TO ${R.WIN_AT}`
+              : `ROUND ${hud.round}   ·   LIVES ${Math.max(0, hud.lives)}   ·   ${hud.left} LEFT${best > 0 ? `   ·   BEST ${best}` : ''}`}
+            {`   ·   ${coins} ${coins === 1 ? 'COIN' : 'COINS'}`}
           </span>
         </div>
         <div style={{ position: 'relative' }}>
@@ -1036,18 +1325,54 @@ export default function TanksGame() {
               <i />
             </div>
           ))}
-          {banner && (
+          {shown && !shop && (
             <div className="tanks-banner" aria-live="polite">
               <div className="tanks-banner-card glass nav-glass">
-                <strong>{banner.big}</strong>
-                <span>{banner.small}</span>
-                {banner.kinds?.length > 0 && (
+                <strong>{shown.big}</strong>
+                <span>{shown.small}</span>
+                {shown.kinds?.length > 0 && (
                   <span className="tanks-kinds">
-                    {banner.kinds.map((k) => (
+                    {shown.kinds.map((k) => (
                       <span key={k.name}><i style={{ background: k.hue }} />{k.n > 1 ? `${k.n} ` : ''}{k.name}{k.n > 1 ? 's' : ''}</span>
                     ))}
                   </span>
                 )}
+              </div>
+            </div>
+          )}
+          {shop && (
+            <div className="tanks-shop" role="dialog" aria-label="Tank shop">
+              <div className="tanks-shop-card glass nav-glass">
+                <div className="tanks-shop-head">
+                  <strong>Shop</strong>
+                  <span>{coins} {coins === 1 ? 'coin' : 'coins'}</span>
+                  <button type="button" className="pool-button" onClick={() => setShop(false)}>Done</button>
+                </div>
+                <p className="tanks-shop-how">
+                  Coins come from playing: {EARN.kill} for each enemy tank, {EARN.clear} for each round cleared, and
+                  one against one {EARN.round} for each round you take and {EARN.match} more for the match.
+                  The tank you drive goes with you into a match.
+                </p>
+                <div className="tanks-shop-list">
+                  {Object.entries(R.GARAGE).map(([id, k]) => {
+                    const have = owned.includes(id)
+                    return (
+                      <div key={id} className={`tanks-shop-item${chosen === id ? ' tanks-shop-chosen' : ''}`}>
+                        <TankIcon size={52} hue={k.hue} />
+                        <div className="tanks-shop-words">
+                          <strong>{k.name}</strong>
+                          <span>{k.blurb}</span>
+                          <small>{statsOf(k)}</small>
+                        </div>
+                        {chosen === id
+                          ? <button type="button" className="pool-button pool-button-on" disabled>Driving</button>
+                          : have
+                            ? <button type="button" className="pool-button" onClick={() => drive(id)}>Drive</button>
+                            : <button type="button" className="pool-button pool-button-go" disabled={coins < k.price} onClick={() => buy(id)}>Buy · {k.price}</button>}
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           )}
@@ -1057,6 +1382,30 @@ export default function TanksGame() {
       <div style={{ textAlign: short && !full ? 'left' : 'center', maxWidth: short && !full ? 220 : 560 }}>
         {!full && <p style={{ margin: 0, fontSize: TYPE.small, color: 'var(--text-muted)' }}>{how}</p>}
         <div style={{ display: 'flex', gap: 8, justifyContent: short && !full ? 'flex-start' : 'center', marginTop: full ? 0 : 12, flexWrap: 'wrap' }}>
+          {!vs && (
+            <>
+              <button type="button" className="pool-button pool-button-go" onClick={() => { setShop(false); game.current?.queue() }}>
+                1v1 online
+              </button>
+              <button type="button" className={`pool-button${shop ? ' pool-button-on' : ''}`} aria-pressed={shop}
+                onClick={() => { if (!shop) game.current?.pause(true); setShop(!shop) }}>
+                Shop
+              </button>
+            </>
+          )}
+          {vs && hud.vphase === 'over' && (
+            <button type="button" className="pool-button pool-button-go" disabled={hud.want[hud.side]} onClick={() => game.current?.rematch()}>
+              {hud.want[hud.side] ? 'Rematch asked' : 'Rematch'}
+            </button>
+          )}
+          {vs && ['over', 'left', 'error'].includes(hud.vphase) && (
+            <button type="button" className="pool-button" onClick={() => game.current?.queue()}>New opponent</button>
+          )}
+          {vs && (
+            <button type="button" className="pool-button" onClick={() => game.current?.leave()}>
+              {hud.vphase === 'queue' || hud.vphase === 'joining' ? 'Cancel' : ['over', 'left', 'error'].includes(hud.vphase) ? 'Back to solo' : 'Leave match'}
+            </button>
+          )}
           {touch && (
             <button type="button" className="pool-button"
               onPointerDown={(e) => { e.preventDefault(); game.current?.layMine() }}>

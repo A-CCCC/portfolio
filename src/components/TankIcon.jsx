@@ -8,12 +8,12 @@
 // as it drives off.
 import { useId } from 'react'
 
-const HUE = 'var(--hue-1)'
-const shade = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, #0a1222)`
-const light = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, white)`
-
-export default function TankIcon({ size = 24, className, style }) {
+// (in another colour for the shop's other tanks, TanksGame.jsx)
+export default function TankIcon({ size = 24, className, style, hue = 'var(--hue-1)' }) {
   const id = useId()
+  const HUE = hue
+  const shade = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, #0a1222)`
+  const light = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, white)`
   return (
     <svg className={className} style={style} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <defs>

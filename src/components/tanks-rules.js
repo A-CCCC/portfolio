@@ -45,6 +45,29 @@ export const TYPES = {
   f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true },
 }
 
+// The shop's tanks (TanksGame.jsx), to drive in place of yours, in the
+// rounds or one against one: yours, and four built after the enemies, each in
+// that enemy's colour and with its way of being dangerous, made fair for a
+// person to drive. Bought with the coins a game earns (`price`); `alt` the
+// colour one is painted when both players in a match bring the same tank.
+export const GARAGE = {
+  glass: { ...TYPES.player, name: 'Glass', price: 0, alt: 'var(--hue-3)',
+    blurb: 'Five shells that bounce once, and two mines. Where everyone starts.' },
+  rocket: { name: 'Rocket', hue: TYPES.d.hue, alt: 'var(--hue-6)', price: 25,
+    speed: 2.4, shellSpeed: 8.5, bounces: 0, maxShells: 3, cooldown: 0.25, mines: 2,
+    blurb: 'Missiles at nearly twice a shell\'s speed, three at a time. They do not bounce.' },
+  banker: { name: 'Banker', hue: TYPES.c.hue, alt: 'var(--hue-3)', price: 40,
+    speed: 2.2, shellSpeed: 5.5, bounces: 2, maxShells: 4, cooldown: 0.12, mines: 2,
+    blurb: 'Shells that come off the walls twice, for shots round corners. Slower to drive.' },
+  sapper: { name: 'Sapper', hue: TYPES.e.hue, alt: 'var(--hue-6)', price: 40,
+    speed: 3.0, shellSpeed: 5.5, bounces: 1, maxShells: 3, cooldown: 0.15, mines: 5,
+    blurb: 'The quickest tank there is, with five mines to leave behind it.' },
+  hunter: { name: 'Hunter', hue: TYPES.f.hue, alt: 'var(--hue-5)', price: 80,
+    speed: 2.8, shellSpeed: 7, bounces: 1, maxShells: 4, cooldown: 0.18, mines: 2,
+    blurb: 'Quick on its treads, quick shells, and four of them out at once.' },
+}
+export const garageKind = (id) => GARAGE[id] || GARAGE.glass
+
 // The rounds, each an arena with a way through it, as Wii Play's are: you
 // start somewhere on the left half (a different place each round), and the
 // enemies are along the way, the left half too. The long way round is by
@@ -420,8 +443,9 @@ function bfs(grid, sx, sy) {
 // --- a round -------------------------------------------------------------
 
 // The round's arena and tanks; `down` the enemies already beaten in it (by
-// where they started), who stay beaten when you are hit and it starts again
-export function newRound(rows, down = new Set()) {
+// where they started), who stay beaten when you are hit and it starts again;
+// `yours` the tank from the shop you drive (by its name in GARAGE)
+export function newRound(rows, down = new Set(), yours = 'glass') {
   const { grid, spawns } = parse(rows)
   let id = 1
   const tanks = []
@@ -430,7 +454,7 @@ export function newRound(rows, down = new Set()) {
     const player = s.type === 'player'
     const face = player ? 0 : Math.PI
     tanks.push({
-      id: id++, si, type: s.type, kind: TYPES[s.type], player,
+      id: id++, si, type: s.type, kind: player ? garageKind(yours) : TYPES[s.type], player,
       x: s.x, y: s.y, vx: 0, vy: 0, body: face, turret: face, alive: true,
       cool: player ? 0 : rand(1, 2.2), travel: 0, mark: 0,
       ai: { goal: null, path: [], think: rand(0, 1), aim: 0, want: face, mineT: rand(3, 6), seen: new Map(), stuck: 0, was: { x: s.x, y: s.y } },
@@ -457,7 +481,7 @@ function layMine(w, t, events) {
   events.push({ type: 'mine', tank: t })
 }
 
-function puff(w, x, y, n, hot = false) {
+export function puff(w, x, y, n, hot = false) {
   for (let i = 0; i < n; i += 1) {
     const a = Math.random() * Math.PI * 2, v = rand(0.4, hot ? 3.2 : 1.4)
     w.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.3, hot ? 0.9 : 0.5), age: 0, hot })
@@ -480,7 +504,7 @@ function explode(w, m, events) {
   m.gone = true
   w.blasts.push({ x: m.x, y: m.y, age: 0, r: BLAST_R })
   puff(w, m.x, m.y, 34, true)
-  events.push({ type: 'boom' })
+  events.push({ type: 'boom', x: m.x, y: m.y })
   for (const t of w.tanks) if (t.alive && Math.hypot(t.x - m.x, t.y - m.y) < BLAST_R + TANK_R * 0.4) kill(w, t, events)
   for (const s of w.shells) if (Math.hypot(s.x - m.x, s.y - m.y) < BLAST_R) s.dead = true
   for (let y = Math.floor(m.y - BLAST_R); y <= Math.floor(m.y + BLAST_R); y += 1) {
@@ -663,20 +687,26 @@ function pushOut(w, t) {
   }
 }
 
-// input: { move: {x, y}, aim: {x, y} | null, fire, mine } for your tank
+// input: { move: {x, y}, aim: {x, y} | null, fire, mine } for your tank;
+// or, with two people playing (versus), { byTank: { [id]: that } }, one
+// for each of their tanks (a tank with none stands still)
 export function step(w, dt, input) {
   const events = []
   w.t += dt
-  const P = w.tanks.find((t) => t.player)
+  const people = w.tanks.filter((t) => t.player)
+  const P = people[0]
   for (const t of w.tanks) if (t.alive) t.cool -= dt
-  if (P?.alive) {
-    const m = input.move, len = Math.hypot(m.x, m.y)
-    const sp = P.kind.speed * Math.min(1, len)
-    P.vx = len > 0.05 ? (m.x / len) * sp : 0
-    P.vy = len > 0.05 ? (m.y / len) * sp : 0
-    if (input.aim) P.turret = Math.atan2(input.aim.y - P.y, input.aim.x - P.x)
-    if (input.fire && P.cool <= 0 && shellsOf(w, P) < P.kind.maxShells) fire(w, P, P.turret, events)
-    if (input.mine && minesOf(w, P) < P.kind.mines) layMine(w, P, events)
+  for (const T of people) {
+    if (!T.alive) continue
+    const said = input.byTank ? input.byTank[T.id] : input
+    if (!said) { T.vx = 0; T.vy = 0; continue }
+    const m = said.move, len = Math.hypot(m.x, m.y)
+    const sp = T.kind.speed * Math.min(1, len)
+    T.vx = len > 0.05 ? (m.x / len) * sp : 0
+    T.vy = len > 0.05 ? (m.y / len) * sp : 0
+    if (said.aim) T.turret = Math.atan2(said.aim.y - T.y, said.aim.x - T.x)
+    if (said.fire && T.cool <= 0 && shellsOf(w, T) < T.kind.maxShells) fire(w, T, T.turret, events)
+    if (said.mine && minesOf(w, T) < T.kind.mines) layMine(w, T, events)
   }
   for (const t of w.tanks) if (t.alive && !t.player) think(w, t, P, dt, events)
 
@@ -746,7 +776,7 @@ export function step(w, dt, input) {
     for (let j = i + 1; j < w.shells.length; j += 1) {
       const b = w.shells[j]
       if (b.dead) continue
-      if (Math.hypot(a.x - b.x, a.y - b.y) < SHELL_R * 2.4) { a.dead = true; b.dead = true; puff(w, (a.x + b.x) / 2, (a.y + b.y) / 2, 8); events.push({ type: 'clink' }) }
+      if (Math.hypot(a.x - b.x, a.y - b.y) < SHELL_R * 2.4) { a.dead = true; b.dead = true; puff(w, (a.x + b.x) / 2, (a.y + b.y) / 2, 8); events.push({ type: 'clink', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) }
     }
   }
   w.shells = w.shells.filter((s) => !s.dead)
@@ -765,16 +795,153 @@ export function step(w, dt, input) {
   }
   w.mines = w.mines.filter((m) => !m.gone)
 
-  // what is left in the air
+  settle(w, dt)
+  return events
+}
+
+// What is left in the air (blasts, bits and smoke) let fade; a step of its
+// own for a screen that draws a game run somewhere else (versus)
+export function settle(w, dt) {
   for (const b of w.blasts) b.age += dt
   w.blasts = w.blasts.filter((b) => b.age < 0.6)
   for (const b of w.bits) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.94; b.vy *= 0.94 }
   w.bits = w.bits.filter((b) => b.age < b.life)
   for (const p of w.smoke) p.age += dt
   w.smoke = w.smoke.filter((p) => p.age < 0.45)
-  return events
 }
 
 export const enemiesLeft = (w) => w.tanks.filter((t) => !t.player && t.alive).length
 export const playerOf = (w) => w.tanks.find((t) => t.player)
 export const mineFuse = MINE_FUSE
+
+// --- one against one (versus) ----------------------------------------------
+//
+// Two people, each at their own computer, each with the tank they chose in
+// the shop, one at each end of an arena the same both ways round. The game is
+// run by the server (worker/src/tanks.js) with these same rules, and each
+// screen draws what it is sent (TanksGame.jsx). One hit and a tank is gone;
+// the one left standing takes the round, and the first to WIN_AT rounds the
+// match.
+
+export const WIN_AT = 5
+// each side's tank (from the shop) as it is painted in a match: the one on
+// the right in its other colour if the two bring the same tank
+export const sidesOf = (tanks) => tanks.map((id, side) => {
+  const k = garageKind(id)
+  return side === 1 && garageKind(tanks[0]) === k ? { ...k, hue: k.alt } : k
+})
+
+// The arenas, each drawn as its left half: the right half is the left
+// turned end to end, so neither side is ever better placed. 'P' where the
+// tank on the left starts (the one on the right the same, mirrored).
+const HALVES = [
+  // Pillars: open ground, and blocks to get behind
+  [
+    '...........',
+    '...........',
+    '...........',
+    '....##.....',
+    '....##.....',
+    '...........',
+    '.........#.',
+    '.P.......#.',
+    '.........#.',
+    '...........',
+    '....##.....',
+    '....##.....',
+    '...........',
+    '...........',
+    '...........',
+    '...........',
+  ],
+  // The Moat: holes down the middle to shoot across but not drive through
+  [
+    '...........',
+    '...........',
+    '..#........',
+    '..#.....o..',
+    '........o..',
+    '........o..',
+    '...##......',
+    '.P.........',
+    '...........',
+    '...##......',
+    '........o..',
+    '........o..',
+    '..#.....o..',
+    '..#........',
+    '...........',
+    '...........',
+  ],
+  // Crates: a block in the middle, and crates either side a mine clears
+  [
+    '...........',
+    '...........',
+    '...###.....',
+    '.........+.',
+    '.........+.',
+    '.........+.',
+    '...........',
+    '.P.......##',
+    '.........##',
+    '.........+.',
+    '.........+.',
+    '.........+.',
+    '...........',
+    '...###.....',
+    '...........',
+    '...........',
+  ],
+  // Bunkers: a wall round each end to bank shots off, holes between
+  [
+    '...........',
+    '...........',
+    '..#####....',
+    '......#....',
+    '......#....',
+    '...........',
+    '.......o...',
+    '.P.....o...',
+    '.......o...',
+    '...........',
+    '......#....',
+    '......#....',
+    '..#####....',
+    '...........',
+    '...........',
+    '...........',
+  ],
+]
+export const VERSUS = HALVES.map((half) => half.map((row) => row + [...row].reverse().join('').replace('P', 'Q')))
+
+// A round of versus: the arena, and the two tanks, ids 1 (left) and 2
+// (right), each the tank its player brought from the shop
+export function newVersus(rows, brought = ['glass', 'glass']) {
+  const kinds = sidesOf(brought)
+  const grid = []
+  const at = []
+  rows.forEach((row, y) => {
+    grid.push([...row].map((ch, x) => {
+      if (ch === '#') return WALL
+      if (ch === '+') return SOFT
+      if (ch === 'o') return HOLE
+      if (ch === 'P') at[0] = { x: x + 0.5, y: y + 0.5 }
+      if (ch === 'Q') at[1] = { x: x + 0.5, y: y + 0.5 }
+      return EMPTY
+    }))
+  })
+  const tanks = at.map((p, side) => ({
+    id: side + 1, side, si: side, type: 'player', kind: kinds[side], player: true,
+    x: p.x, y: p.y, vx: 0, vy: 0, body: side ? Math.PI : 0, turret: side ? Math.PI : 0, alive: true,
+    cool: 0, travel: 0, mark: 0,
+  }))
+  return { grid, tanks, shells: [], mines: [], blasts: [], marks: [], scorch: [], bits: [], smoke: [], t: 0, next: 1, down: new Set() }
+}
+
+// a blast where a tank was hit or a mine went off, as the rules leave it (for
+// a screen that only hears of it)
+export function blastAt(w, x, y, r, hue) {
+  w.blasts.push({ x, y, age: 0, r })
+  if (hue) w.scorch.push({ x, y, r: 0.55, hue })
+  puff(w, x, y, hue ? 26 : 34, true)
+}
