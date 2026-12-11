@@ -133,6 +133,9 @@ export class TanksRoom extends DurableObject {
       // (a shot or a mine asked for is kept until a step takes it)
       if (m.f) I.fire = true
       if (m.m) I.mine = true
+      // (the fire button held, for a tank that fires as long as it is: firing
+      // whenever it can until a message says it has been let go)
+      I.hold = !!m.h
     } else if (m?.t === 'ping') {
       // (asked back at once: how long the way there and back takes)
       safeSend(this.socks[side], json({ type: 'pong', c: m.c }))
@@ -177,7 +180,7 @@ export class TanksRoom extends DurableObject {
 
   take(side) {
     const I = this.inputs[side]
-    const out = { move: I.move, aim: I.aim, fire: I.fire, mine: I.mine }
+    const out = { move: I.move, aim: I.aim, fire: I.fire || I.hold, mine: I.mine }
     I.fire = false; I.mine = false
     return out
   }
@@ -229,13 +232,15 @@ export class TanksRoom extends DurableObject {
       else if (e.type === 'bounce') ev.push({ e: 'bounce' })
       else if (e.type === 'clink') ev.push({ e: 'clink', x: r3(e.x), y: r3(e.y) })
       else if (e.type === 'mine') ev.push({ e: 'mine', id: e.tank.id })
+      else if (e.type === 'overheat' || e.type === 'cooled') ev.push({ e: e.type, id: e.tank.id })
       else if (e.type === 'boom') { ev.push({ e: 'boom', x: r3(e.x), y: r3(e.y) }); gridChanged = true }
       else if (e.type === 'kill') ev.push({ e: 'kill', id: e.tank.id, x: r3(e.tank.x), y: r3(e.tank.y) })
     }
     const out = {
       type: 'state', phase: this.phase, round: this.round, arena: this.arena, score: this.score, brought: this.brought,
       winner: this.winner, timer: r3(Math.max(0, this.timer)), rematch: this.rematch,
-      tanks: w.tanks.map((t) => [t.id, r3(t.x), r3(t.y), r3(t.body), r3(t.turret), t.alive ? 1 : 0]),
+      // (and how hot its barrels are, and whether overheated: the minigun's)
+      tanks: w.tanks.map((t) => [t.id, r3(t.x), r3(t.y), r3(t.body), r3(t.turret), t.alive ? 1 : 0, r3(t.heat || 0), t.hot ? 1 : 0]),
       shells: w.shells.map((s) => [s.id, r3(s.x), r3(s.y), r3(s.vx), r3(s.vy), s.owner]),
       mines: w.mines.map((m) => [m.id, r3(m.x), r3(m.y), r3(m.age), m.owner]),
       ev,

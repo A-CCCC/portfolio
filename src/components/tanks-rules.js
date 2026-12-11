@@ -43,13 +43,24 @@ export const TYPES = {
   d: { name: 'Dart', hue: 'var(--hue-2)', speed: 1.5, shellSpeed: 9, bounces: 0, maxShells: 1, cooldown: 1.7, turn: 2.4, aim: 'lead', jitter: 0.02, dodge: 0.6, wander: 5 },
   e: { name: 'Sapper', hue: 'var(--hue-4)', speed: 2.0, shellSpeed: 4.8, bounces: 1, maxShells: 1, cooldown: 2.2, turn: 2, aim: 'direct', jitter: 0.06, dodge: 0.5, wander: 6, mines: 3 },
   f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true },
+  // the final boss (BOSS, after the rounds made by hand): a minigun of its
+  // own, in matte black, that takes six hits (`hp`) and sprays while it can
+  // see you, until its barrels overheat and it has to stop and cool
+  g: { name: 'Minigun', hue: '#26282c', matte: true, boss: true, hp: 6, speed: 1.1, shellSpeed: 6, bounces: 0, maxShells: 10, cooldown: 0.2,
+    auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4 },
 }
 
 // The shop's tanks (TanksGame.jsx), to drive in place of yours, in the
-// rounds or one against one: yours, and four built after the enemies, each in
+// rounds or one against one: yours, four built after the enemies, each in
 // that enemy's colour and with its way of being dangerous, made fair for a
-// person to drive. Bought with the coins a game earns (`price`); `alt` the
-// colour one is painted when both players in a match bring the same tank.
+// person to drive, and the minigun, in matte black (`matte`: drawn without
+// the others' shine). Bought with the coins a game earns (`price`); `alt` the
+// colour one is painted when both players in a match bring the same tank;
+// `auto` one that goes on firing while the button is held, `spread` how far
+// (radians, either way) each of its shots may stray from where it aims;
+// `heat` how far each shot takes its barrels to overheating (at 1 they have,
+// and it cannot fire until they are cold again), `cool` how much they lose a
+// second as it goes on, `coolHot` how much once overheated.
 export const GARAGE = {
   glass: { ...TYPES.player, name: 'Glass', price: 0, alt: 'var(--hue-3)',
     blurb: 'Five shells that bounce once, and two mines. Where everyone starts.' },
@@ -65,6 +76,17 @@ export const GARAGE = {
   hunter: { name: 'Hunter', hue: TYPES.f.hue, alt: 'var(--hue-5)', price: 80,
     speed: 2.8, shellSpeed: 7, bounces: 1, maxShells: 4, cooldown: 0.18, mines: 2,
     blurb: 'Quick on its treads, quick shells, and four of them out at once.' },
+  // (the strongest, and the dearest: ten out at once, five a second while
+  // held; what it gives up, the slowest treads in the
+  // shop, shells that stop at the first wall and stray a little, and mines)
+  // (and only for sale once the boss, a minigun of its own, has been beaten:
+  // `afterBoss`)
+  minigun: { name: 'Minigun', hue: '#26282c', alt: '#6a7079', matte: true, price: 120, afterBoss: true,
+    speed: 1.5, shellSpeed: 6, bounces: 0, maxShells: 10, cooldown: 0.2, mines: 0, auto: true, spread: 0.04,
+    // (held down, hot in about three seconds, fifteen shots or so; then two
+    // seconds cooling before it can fire again)
+    heat: 0.12, cool: 0.28, coolHot: 0.5,
+    blurb: 'The strongest there is. Hold to fire: ten shells out at once, a little scattered. They do not bounce, it is the slowest tank to drive, and it carries no mines.' },
 }
 export const garageKind = (id) => GARAGE[id] || GARAGE.glass
 
@@ -323,6 +345,29 @@ export const LEVELS = [
   ],
 ]
 
+// The final boss's round, the one after the last made by hand (arenaFor):
+// the minigun alone, behind holes it can shoot over and you cannot drive
+// across, a wall between it and where you start
+export const BOSS = [
+  '......................',
+  '......................',
+  '...##..........##.....',
+  '...##..........##.....',
+  '......................',
+  '.......#....#.........',
+  '.......#....o.........',
+  '..P....#....o.....g...',
+  '.......#....o.........',
+  '.......#....#.........',
+  '......................',
+  '...##..........##.....',
+  '...##..........##.....',
+  '......................',
+  '......................',
+  '......................',
+]
+export const BOSS_ROUND = LEVELS.length + 1
+
 // --- the arena ---------------------------------------------------------
 
 export function parse(rows) {
@@ -419,7 +464,8 @@ function inReach(grid, yours, x, y) {
 }
 
 // The round's arena, as its rows
-export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : makeLayout(round))
+// (the made-up rounds after the boss's as hard as if it had not been there)
+export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : round === BOSS_ROUND ? BOSS : makeLayout(round - 1))
 
 // Distances over the open floor from a square, four ways
 function bfs(grid, sx, sy) {
@@ -456,7 +502,7 @@ export function newRound(rows, down = new Set(), yours = 'glass') {
     tanks.push({
       id: id++, si, type: s.type, kind: player ? garageKind(yours) : TYPES[s.type], player,
       x: s.x, y: s.y, vx: 0, vy: 0, body: face, turret: face, alive: true,
-      cool: player ? 0 : rand(1, 2.2), travel: 0, mark: 0,
+      cool: player ? 0 : rand(1, 2.2), travel: 0, mark: 0, hp: (player ? 1 : TYPES[s.type].hp) || 1,
       ai: { goal: null, path: [], think: rand(0, 1), aim: 0, want: face, mineT: rand(3, 6), seen: new Map(), stuck: 0, was: { x: s.x, y: s.y } },
     })
   })
@@ -467,10 +513,15 @@ const shellsOf = (w, t) => w.shells.filter((s) => s.owner === t.id).length
 const minesOf = (w, t) => w.mines.filter((m) => m.owner === t.id).length
 
 function fire(w, t, angle, events) {
+  if (t.kind.spread) angle += (Math.random() * 2 - 1) * t.kind.spread
   const c = Math.cos(angle), s = Math.sin(angle)
   const x = t.x + c * 0.5, y = t.y + s * 0.5
   t.cool = t.kind.cooldown
   events.push({ type: 'fire', tank: t })
+  if (t.kind.heat) {
+    t.heat = (t.heat || 0) + t.kind.heat
+    if (t.heat >= 1) { t.heat = 1; t.hot = true; events.push({ type: 'overheat', tank: t }) }
+  }
   // (the barrel's end inside a wall: the shell bursts there)
   if (stopsShell(w.grid, Math.floor(x), Math.floor(y))) { puff(w, t.x + c * 0.4, t.y + s * 0.4, 6); return }
   w.shells.push({ id: w.next++, x, y, vx: c * t.kind.shellSpeed, vy: s * t.kind.shellSpeed, left: t.kind.bounces, owner: t.id, hue: t.kind.hue, age: 0, fast: t.kind.shellSpeed > 7 })
@@ -490,6 +541,15 @@ export function puff(w, x, y, n, hot = false) {
 
 function kill(w, t, events) {
   if (!t.alive) return
+  // (a tank that takes more than one hit, the boss: one fewer left, and a
+  // flash and a shower of sparks)
+  if (t.hp > 1) {
+    t.hp -= 1
+    t.hurtAt = w.t
+    puff(w, t.x, t.y, 12, true)
+    events.push({ type: 'hurt', tank: t })
+    return
+  }
   t.alive = false
   t.vx = 0; t.vy = 0
   w.blasts.push({ x: t.x, y: t.y, age: 0, r: 1.1 })
@@ -639,7 +699,7 @@ function think(w, t, P, dt, events) {
   const turn = wrap(ai.want - t.turret)
   t.turret += Math.sign(turn) * Math.min(Math.abs(turn), k.turn * dt)
   // and fires when its shot would find you, and not one of its own
-  if (P?.alive && t.cool <= 0 && shellsOf(w, t) < k.maxShells) {
+  if (P?.alive && t.cool <= 0 && !t.hot && shellsOf(w, t) < k.maxShells) {
     const hit = traceShot(w, t, t.turret).tank
     if (hit === P) fire(w, t, t.turret + randn() * k.jitter, events)
     else t.cool = 0.1
@@ -722,6 +782,13 @@ export function step(w, dt, input) {
   const people = w.tanks.filter((t) => t.player)
   const P = people[0]
   for (const t of w.tanks) if (t.alive) t.cool -= dt
+  // barrels that heat as they fire cooling again (overheated, faster, and
+  // ready again only once quite cold)
+  for (const t of w.tanks) {
+    if (!t.alive || !t.kind.heat || !t.heat) continue
+    t.heat = Math.max(0, t.heat - (t.hot ? t.kind.coolHot : t.kind.cool) * dt)
+    if (t.hot && t.heat <= 0) { t.hot = false; events.push({ type: 'cooled', tank: t }) }
+  }
   for (const T of people) {
     if (!T.alive) continue
     const said = input.byTank ? input.byTank[T.id] : input
@@ -731,7 +798,7 @@ export function step(w, dt, input) {
     T.vx = len > 0.05 ? (m.x / len) * sp : 0
     T.vy = len > 0.05 ? (m.y / len) * sp : 0
     if (said.aim) T.turret = Math.atan2(said.aim.y - T.y, said.aim.x - T.x)
-    if (said.fire && T.cool <= 0 && shellsOf(w, T) < T.kind.maxShells) fire(w, T, T.turret, events)
+    if (said.fire && T.cool <= 0 && !T.hot && shellsOf(w, T) < T.kind.maxShells) fire(w, T, T.turret, events)
     if (said.mine && minesOf(w, T) < T.kind.mines) layMine(w, T, events)
   }
   for (const t of w.tanks) if (t.alive && !t.player) think(w, t, P, dt, events)

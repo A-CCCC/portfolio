@@ -3850,7 +3850,8 @@ html.theme-snap .glass.nav-glass.theme-orb {
   padding: 12px;
 }
 .tanks-shop-card {
-  width: min(660px, 100%);
+  /* (wide enough for the tanks two by two, all of them in sight at once) */
+  width: min(920px, 100%);
   max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
@@ -3864,7 +3865,7 @@ html.theme-snap .glass.nav-glass.theme-orb {
 .tanks-shop-head span { color: var(--text-muted); font-size: 14px; letter-spacing: 0.06em; }
 .tanks-shop-head .pool-button { margin-left: auto; }
 .tanks-shop-how { margin: 6px 0 12px; font-size: 13px; color: var(--text-muted); line-height: 1.45; }
-.tanks-shop-list { display: grid; gap: 8px; }
+.tanks-shop-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; }
 .tanks-shop-item {
   display: grid;
   grid-template-columns: 52px 1fr auto;
@@ -3886,6 +3887,8 @@ html.theme-snap .glass.nav-glass.theme-orb {
   .tanks-shop-item svg { width: 40px; height: 40px; }
   .tanks-shop-item .pool-button { grid-column: 2; justify-self: start; }
 }
+/* (the dev server's round picker, as narrow as its label; its list as wide as it needs) */
+.tanks-round-pick { width: 118px; }
 .tanks-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; }
 .tanks-kinds > span { display: inline-flex; align-items: center; gap: 6px; }
 .tanks-kinds i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }

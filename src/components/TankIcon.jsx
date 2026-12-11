@@ -8,12 +8,15 @@
 // as it drives off.
 import { useId } from 'react'
 
-// (in another colour for the shop's other tanks, TanksGame.jsx)
-export default function TankIcon({ size = 24, className, style, hue = 'var(--hue-1)' }) {
+// (in another colour for the shop's other tanks, TanksGame.jsx; `guns` 3
+// for the minigun's cluster of barrels, `matte` for its finish, without the
+// others' shine)
+export default function TankIcon({ size = 24, className, style, hue = 'var(--hue-1)', guns = 1, matte = false }) {
   const id = useId()
   const HUE = hue
   const shade = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, #0a1222)`
-  const light = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, white)`
+  const light = (pct) => `color-mix(in srgb, ${HUE} ${matte ? 100 - (100 - pct) / 4 : pct}%, white)`
+  const shine = matte ? 0.2 : 1
   return (
     <svg className={className} style={style} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <defs>
@@ -28,15 +31,25 @@ export default function TankIcon({ size = 24, className, style, hue = 'var(--hue
       </defs>
       <g transform="translate(0 -1.4)">
         {/* the barrel, under the turret's edge, and its muzzle */}
-        <rect x="13" y="8.7" width="8.2" height="1.5" rx="0.5" style={{ fill: shade(60) }} />
-        <rect x="20.5" y="8.25" width="1.7" height="2.4" rx="0.4" style={{ fill: shade(45) }} />
+        {guns === 3 ? (
+          <>
+            {[7.9, 9, 10.1].map((y) => <rect key={y} x="13" y={y} width="8.4" height="0.85" rx="0.42" style={{ fill: shade(60) }} />)}
+            <rect x="16.6" y="7.6" width="0.9" height="3.6" rx="0.3" style={{ fill: shade(45) }} />
+            <rect x="20.2" y="7.6" width="0.9" height="3.6" rx="0.3" style={{ fill: shade(45) }} />
+          </>
+        ) : (
+          <>
+            <rect x="13" y="8.7" width="8.2" height="1.5" rx="0.5" style={{ fill: shade(60) }} />
+            <rect x="20.5" y="8.25" width="1.7" height="2.4" rx="0.4" style={{ fill: shade(45) }} />
+          </>
+        )}
         {/* the turret: a dome, the white dot on top, its shine */}
         <path d="M6.6 11.2 C 6.6 6.9, 14.4 6.9, 14.4 11.2 Z" fill={`url(#${id}-dome)`} />
-        <path d="M6.9 10.9 C 7.2 7.8, 13.8 7.8, 14.1 10.9" fill="none" stroke="white" strokeOpacity="0.55" strokeWidth="0.35" />
+        <path d="M6.9 10.9 C 7.2 7.8, 13.8 7.8, 14.1 10.9" fill="none" stroke="white" strokeOpacity={0.55 * shine} strokeWidth="0.35" />
         <circle cx="10.5" cy="8.7" r="0.75" fill="white" />
         {/* the hull, its front sloped, its top edge caught by the light */}
         <path d="M2.4 14.4 L 4.2 11 H 16.6 L 19.6 14.4 Z" fill={`url(#${id}-hull)`} />
-        <path d="M4.5 11.45 H 16.35" stroke="white" strokeOpacity="0.6" strokeWidth="0.4" strokeLinecap="round" />
+        <path d="M4.5 11.45 H 16.35" stroke="white" strokeOpacity={0.6 * shine} strokeWidth="0.4" strokeLinecap="round" />
         {/* the treads: the track, its links (run by the stylesheet as it
             drives), and the wheels inside */}
         <rect x="2" y="14.2" width="18" height="5.8" rx="2.9" style={{ fill: shade(42) }} />
