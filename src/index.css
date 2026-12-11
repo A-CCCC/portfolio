@@ -2878,6 +2878,54 @@ html.theme-snap::view-transition-old(root) {
   to { opacity: 0; }
 }
 
+/* Into holiday mode and out of it (xmas-switch.js): an ornament that bursts
+   with the holiday page opening out of it, and a snow globe the holiday
+   page swirls down into. The two pictures held still by the browser — the
+   script moves them — the page under them turning at once */
+.xmas-fx {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 10000;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+}
+.xmas-fx svg { display: block; width: 100%; height: auto; overflow: visible; }
+.xmas-ornament { width: min(34vmin, 210px); }
+.xmas-ornament svg { filter: drop-shadow(0 14px 26px rgba(40, 0, 8, 0.35)) drop-shadow(0 0 36px rgba(255, 200, 130, 0.5)); }
+.xmas-globe { width: min(46vmin, 270px); }
+.xmas-globe svg { filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.35)); }
+.xmas-globe-snow { animation: xmas-globe-snow 4s linear infinite; }
+.xmas-globe-shaken .xmas-globe-snow { animation-duration: 0.9s; }
+@keyframes xmas-globe-snow { from { transform: translateY(0); } to { transform: translateY(200px); } }
+.xmas-fx-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 10001;
+  pointer-events: none;
+}
+html.theme-fx,
+html.theme-fx *,
+html.theme-fx *::before,
+html.theme-fx *::after {
+  transition: none !important;
+}
+html.theme-fx::view-transition-old(root),
+html.theme-fx::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-fx-in::view-transition-new(root) { z-index: 1; }
+html.theme-fx-out::view-transition-old(root) { z-index: 1; }
+html.theme-fx::view-transition-group(xmas-burst),
+html.theme-fx::view-transition-group(xmas-globe) { animation: none; z-index: 2; }
+html.theme-fx::view-transition-old(xmas-burst),
+html.theme-fx::view-transition-old(xmas-globe) { display: none; }
+html.theme-fx::view-transition-new(xmas-burst),
+html.theme-fx::view-transition-new(xmas-globe) { animation: none; }
+
 /* THE PHOTO STRIP — a section's photographs on a phone (PhotoStory.jsx).
    A row to swipe, snapping each photo to the middle, the next one showing
    at the edge; every photo at a common height in its own shape, its corners
@@ -3974,6 +4022,60 @@ html.theme-snap .glass.nav-glass.theme-orb {
   from { opacity: 0; transform: translateY(10px) scale(0.97); }
 }
 @media (prefers-reduced-motion: reduce) { .holiday-ask { animation: none; } }
+
+/* the site's new home, told to those on the copy GitHub serves
+   (DomainNotice.jsx): under the bar, in the middle, the holiday question
+   left its corner */
+.domain-notice {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 72px);
+  z-index: 202;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border-radius: 20px;
+  font-family: system-ui;
+  color: var(--text);
+  transform: translateX(-50%);
+  animation: domain-notice-in 0.42s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+.domain-notice-words {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.domain-notice-words svg { flex: none; margin-top: 1px; color: var(--hue-1, #3a7bd5); }
+.domain-notice-words b { overflow-wrap: anywhere; }
+.domain-notice-choices { display: flex; gap: 8px; }
+.domain-notice-choices > * {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 999px;
+  font: 600 0.88rem system-ui;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.domain-notice-go {
+  border: none;
+  color: #fff;
+  background: linear-gradient(160deg, #3a8be0, #2361b8);
+  box-shadow: 0 4px 12px -4px rgba(35, 97, 184, 0.6);
+}
+.domain-notice-go:hover { filter: brightness(1.08); }
+.domain-notice-stay {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: transparent;
+}
+.domain-notice-stay:hover { background: var(--hover); }
+@keyframes domain-notice-in {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) { .domain-notice { animation: none; } }
 
 /* the hat, worn: its brim across the top of the circle and past both its
    edges, the cap above and its tip hanging down the right, the whole of it

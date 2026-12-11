@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { Sun, Moon, TreePine } from 'lucide-react'
 import Snowfall from './Snowfall'
+import { canPlay, burstInto, globeAway, fxBusy, afterFx } from './xmas-switch'
+import { warmSnow } from './wallpaper'
 
 // Christmas a theme of its own: the dark page in the season's colours, with
 // snow falling, lights and canes on the boxes, and the hat on the circle
@@ -59,10 +61,14 @@ const INK = '#3b0c15'           // the hat's outline, drawn as a cartoon's is
 // they have been before: every visit keeps its theme (auto, at the least),
 // so asking only those with none kept asked no one who had ever been
 const ASKED_KEY = 'holiday-asked'
-const firstInSeason = (() => {
+const inSeason = (() => {
   if (typeof window === 'undefined') return false
   const now = new Date(), m = now.getMonth(), d = now.getDate()
-  const season = (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 6)
+  return (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 6)
+})()
+const firstInSeason = (() => {
+  if (typeof window === 'undefined') return false
+  const season = inSeason
   try {
     return season && localStorage.getItem(ASKED_KEY) === null && savedTheme() !== 'christmas'
   } catch { return false }
@@ -72,6 +78,15 @@ export default function ThemeToggle() {
   const [theme, setTheme] = useState(savedTheme)
   const festive = theme === 'christmas'
   const [open, setOpen] = useState(false)
+  // the season's snow on the wallpaper made ready while the page is idle, so
+  // putting the season on does not stall its show: soon after the page
+  // opens in the holidays, and whenever the menu is opened
+  useEffect(() => {
+    if (festive || !inSeason) return
+    const t = setTimeout(() => warmSnow(), 2500)
+    return () => clearTimeout(t)
+  }, [festive])
+  useEffect(() => { if (open && !festive) warmSnow() }, [open, festive])
   // Still on the page while it folds away, after `open` has gone false
   const [shown, setShown] = useState(false)
   // Whether a theme has been chosen here: the icon turns in for a choice,
@@ -135,9 +150,17 @@ export default function ThemeToggle() {
   // phone could keep up with. Under it the page turns at once
   // (html.theme-snap). Where there is no such fade, the colours ease as before.
   const choose = (value) => {
+    // (one of the holiday shows playing: this choice once it is over, made
+    // then as it would be, against the theme it has left)
+    if (fxBusy()) { afterFx(() => chooseRef.current(value)); return }
     const root = document.documentElement
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (value === theme || !document.startViewTransition || still) { setTheme(value); return }
+    // into holiday mode out of a bursting ornament, and out of it into a
+    // snow globe (xmas-switch.js)
+    const apply = () => { flushSync(() => setTheme(value)); wear(value) }
+    if (canPlay() && value === 'christmas') { burstInto(apply); return }
+    if (canPlay() && theme === 'christmas') { globeAway(apply); return }
     root.classList.add('theme-snap')
     const turn = document.startViewTransition(() => {
       flushSync(() => setTheme(value))
@@ -145,6 +168,9 @@ export default function ThemeToggle() {
     })
     turn.finished.finally(() => root.classList.remove('theme-snap'))
   }
+
+  const chooseRef = useRef(choose)
+  useEffect(() => { chooseRef.current = choose })
 
   // A touch screen has no hover to open the menu with, and a tap on the
   // circle used to turn the page light or dark with the menu never in

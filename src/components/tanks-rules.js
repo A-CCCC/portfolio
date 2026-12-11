@@ -687,6 +687,32 @@ function pushOut(w, t) {
   }
 }
 
+// One tank driven on its own for a moment, as step() drives it: what a screen
+// playing one against one does with its own tank between the server's
+// states, so it answers the keys at once (the server's word still final)
+export function drive(w, t, move, dt) {
+  const len = Math.hypot(move.x, move.y)
+  const sp = t.kind.speed * Math.min(1, len)
+  t.vx = len > 0.05 ? (move.x / len) * sp : 0
+  t.vy = len > 0.05 ? (move.y / len) * sp : 0
+  const x0 = t.x, y0 = t.y
+  t.x += t.vx * dt; t.y += t.vy * dt
+  pushOut(w, t)
+  for (const o of w.tanks) {
+    if (o.id === t.id || !o.alive) continue  // (itself, or the copy of it being driven)
+    const dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy)
+    if (d >= TANK_R * 2 || d < 1e-6) continue
+    t.x += (dx / d) * (TANK_R * 2 - d); t.y += (dy / d) * (TANK_R * 2 - d)
+    pushOut(w, t)
+  }
+  if (Math.hypot(t.x - x0, t.y - y0) > 0.0005) {
+    let want = Math.atan2(t.vy, t.vx)
+    if (Math.abs(wrap(want - t.body)) > Math.PI / 2) want += Math.PI
+    const turn = wrap(want - t.body)
+    t.body += Math.sign(turn) * Math.min(Math.abs(turn), 9 * dt)
+  }
+}
+
 // input: { move: {x, y}, aim: {x, y} | null, fire, mine } for your tank;
 // or, with two people playing (versus), { byTank: { [id]: that } }, one
 // for each of their tanks (a tank with none stands still)
@@ -808,6 +834,13 @@ export function settle(w, dt) {
   w.bits = w.bits.filter((b) => b.age < b.life)
   for (const p of w.smoke) p.age += dt
   w.smoke = w.smoke.filter((p) => p.age < 0.45)
+}
+
+// A round over: every shell still out bursts where it is, and nothing more is
+// stepped (the tanks and mines stand as they are) while what is in the air fades
+export function stopShells(w) {
+  for (const s of w.shells) puff(w, s.x, s.y, 5)
+  w.shells = []
 }
 
 export const enemiesLeft = (w) => w.tanks.filter((t) => !t.player && t.alive).length

@@ -68,12 +68,15 @@ export default {
 
     const cache = caches.default
     const key = new Request(url.toString(), { method: 'GET' })
+    const page = isPage(url.pathname)
     const hit = await cache.match(key)
-    if (hit) return request.method === 'HEAD' ? new Response(null, hit) : hit
+    if (hit) return forBrowser(request.method === 'HEAD' ? new Response(null, hit) : new Response(hit.body, hit), url.pathname, page)
 
+    // a page kept here only a minute, so a new build shows up soon after it
+    // is pushed; the files it loads are named by their contents, kept longer
     const upstream = await fetch(`${ORIGIN}${BASE}${url.pathname}${url.search}`, {
       redirect: 'manual',
-      cf: { cacheEverything: true, cacheTtl: 600 },
+      cf: { cacheEverything: true, cacheTtl: page ? 60 : 600 },
     })
 
     // GitHub's own redirects (a folder without its slash): kept on this domain
@@ -91,7 +94,6 @@ export default {
     // workflow makes a copy of the app. Served here as the page it is, if it
     // is one of the app's pages, and as not found (the app still showing its
     // own not-found page) if not.
-    const page = isPage(url.pathname)
     let status = upstream.status
     if (page && (status === 200 || status === 404)) status = PAGES.has(url.pathname) ? 200 : 404
 
@@ -108,9 +110,19 @@ export default {
       headers.delete('content-encoding')
     }
 
+    headers.set('cache-control', page ? 'max-age=60' : 'max-age=600')
     const response = new Response(body, { status, headers })
-    // kept, rewritten, for as long as GitHub says its own copy is good
+    // kept, rewritten, a minute for a page and ten for anything else
     if (status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(key, response.clone()))
-    return request.method === 'HEAD' ? new Response(null, response) : response
+    return forBrowser(request.method === 'HEAD' ? new Response(null, response) : response, url.pathname, page)
   },
+}
+
+// What the browser is told to keep: a page asked for again each time (so a
+// new build is seen on the next visit, not hours later); the built files,
+// whose names change with their contents, kept a year; the rest ten minutes
+function forBrowser(response, path, page) {
+  const headers = new Headers(response.headers)
+  headers.set('cache-control', page ? 'no-cache' : path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=600')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }

@@ -363,6 +363,9 @@ export default function TanksGame() {
     const V = {
       ws: null, phase: 'off', side: 0, round: 0, score: [0, 0], winner: null, want: [false, false],
       brought: ['glass', 'glass'], states: [], aim: null, sentAt: 0, fire: false, mine: false,
+      // your own tank, driven here as you press (as in a round alone), and
+      // where it was a moment ago, to check against the server's word for it
+      me: null, hist: [], fix: { x: 0, y: 0 }, rtt: 100, pongs: 0, pingAt: 0, sentMove: '',
     }
     const shut = () => {
       const ws = V.ws
@@ -404,12 +407,18 @@ export default function TanksGame() {
       G.world = R.newRound(G.rows, new Set(), chosenRef.current)
       unlock(); show()
     }
+    G.vs = V
     G.rematch = () => { if (V.ws?.readyState === 1) V.ws.send(JSON.stringify({ t: 'rematch' })) }
     const heard = (d) => {
       // (the other never came into the room: back in the queue for someone else)
       if (d.type === 'no-show') { G.queue(); return }
       if (d.type === 'left') { shut(); V.phase = 'left'; G.phase = 'vs'; unlock(); show(); return }
       if (d.type === 'rematch') { V.want = d.want; show(); return }
+      if (d.type === 'pong') {
+        const rtt = performance.now() - d.c
+        if (rtt >= 0 && rtt < 3000) { V.rtt = V.pongs ? V.rtt + (rtt - V.rtt) * 0.3 : rtt; V.pongs = V.pongs + 1 }
+        return
+      }
       if (d.type !== 'state') return
       // a new round (or the first): its arena, and the two tanks, yours marked as yours
       if (d.round !== V.round || !G.world.versus) {
@@ -419,6 +428,7 @@ export default function TanksGame() {
         G.world.versus = true
         for (const t of G.world.tanks) t.player = t.side === V.side
         V.states = []
+        V.me = null; V.hist = []; V.fix = { x: 0, y: 0 }
       }
       const w = G.world
       if (d.grid) for (let y = 0; y < R.ROWS; y += 1) for (let x = 0; x < R.COLS; x += 1) w.grid[y][x] = Number(d.grid[y * R.COLS + x])
@@ -440,6 +450,18 @@ export default function TanksGame() {
       }
       V.states.push({ at: performance.now(), d })
       if (V.states.length > 12) V.states.shift()
+      // your tank as the server has it, against where it was here when the
+      // server had it so (a there-and-back ago): what is off, put right a
+      // little at a time, or at once if far out
+      const mine = d.tanks.find((q) => q[0] === V.side + 1)
+      if (V.me && mine && V.hist.length) {
+        const then = performance.now() - V.rtt
+        let h = V.hist[0]
+        for (const e of V.hist) { if (e.at <= then) h = e; else break }
+        const ex = mine[1] - h.x, ey = mine[2] - h.y
+        if (Math.hypot(ex, ey) > 1.5) { V.me.x += ex; V.me.y += ey; for (const e of V.hist) { e.x += ex; e.y += ey }; V.fix = { x: 0, y: 0 } }
+        else V.fix = { x: ex, y: ey }
+      }
       // the match's turns: a banner for each, and coins for each round you take
       const was = { phase: V.phase, winner: V.winner, score: V.score.join() }
       V.phase = d.phase; V.winner = d.winner; V.score = d.score
@@ -456,16 +478,21 @@ export default function TanksGame() {
       const w = G.world
       if (!w.versus || !V.states.length) return
       // what you are pressing, to the server (a shot or a mine at once)
+      let move = null
       if (V.phase === 'play' && V.ws?.readyState === 1) {
         const I = readInput()
+        move = I.move
         V.fire = V.fire || I.fire; V.mine = V.mine || I.mine
         V.aim = I.aim
-        if (now - V.sentAt >= SEND_EVERY || V.fire || V.mine) {
-          const r = (v) => (v == null ? undefined : Math.round(v * 1000) / 1000)
-          V.ws.send(JSON.stringify({ t: 'in', mx: r(I.move.x), my: r(I.move.y), ax: r(I.aim?.x), ay: r(I.aim?.y), f: V.fire ? 1 : 0, m: V.mine ? 1 : 0 }))
-          V.sentAt = now; V.fire = false; V.mine = false
+        const r = (v) => (v == null ? undefined : Math.round(v * 1000) / 1000)
+        const said = `${r(move.x)},${r(move.y)}`
+        // (sent at once when the keys change, so the server drives as you do)
+        if (now - V.sentAt >= SEND_EVERY || V.fire || V.mine || said !== V.sentMove) {
+          V.ws.send(JSON.stringify({ t: 'in', mx: r(move.x), my: r(move.y), ax: r(I.aim?.x), ay: r(I.aim?.y), f: V.fire ? 1 : 0, m: V.mine ? 1 : 0 }))
+          V.sentAt = now; V.fire = false; V.mine = false; V.sentMove = said
         }
       } else V.aim = null
+      if (V.ws?.readyState === 1 && now - V.pingAt > (V.pongs > 3 ? 1000 : 250)) { V.pingAt = now; V.ws.send(JSON.stringify({ t: 'ping', c: now })) }
       // the two states either side of a moment ago, and how far between them
       const at = now - BEHIND
       let a = V.states[0], b = null
@@ -477,11 +504,29 @@ export default function TanksGame() {
         const p = a.d.tanks.find((q) => q[0] === t.id)
         if (!p) continue
         const q = B.d.tanks.find((r) => r[0] === t.id) || p
-        const x = p[1] + (q[1] - p[1]) * k, y = p[2] + (q[2] - p[2]) * k
+        t.alive = !!newest.tanks.find((r) => r[0] === t.id)?.[5]
+        let x = p[1] + (q[1] - p[1]) * k, y = p[2] + (q[2] - p[2]) * k
+        const yours = t.side === V.side
+        // yours driven here while a round is on (and stood still as it ends,
+        // put right to where the server has it); between rounds as sent
+        if (yours && t.alive && (V.phase === 'play' || (V.phase === 'point' && V.me))) {
+          if (!V.me) V.me = { x, y, body: t.body }
+          const drove = { ...t, x: V.me.x, y: V.me.y, body: V.me.body }
+          R.drive(w, drove, move || { x: 0, y: 0 }, dt)
+          const c = Math.min(1, dt * 8), cx = V.fix.x * c, cy = V.fix.y * c
+          drove.x += cx; drove.y += cy; V.fix.x -= cx; V.fix.y -= cy
+          for (const e of V.hist) { e.x += cx; e.y += cy }
+          V.me = { x: drove.x, y: drove.y, body: drove.body }
+          V.hist.push({ at: now, x: drove.x, y: drove.y })
+          while (V.hist.length && now - V.hist[0].at > 1500) V.hist.shift()
+          x = drove.x; y = drove.y
+          t.body = drove.body; t.turret = turn(p[4], q[4], k)
+        } else {
+          if (yours) { V.me = null; V.hist = [] }
+          t.body = turn(p[3], q[3], k); t.turret = turn(p[4], q[4], k)
+        }
         const moved = Math.hypot(x - t.x, y - t.y)
         t.x = x; t.y = y
-        t.body = turn(p[3], q[3], k); t.turret = turn(p[4], q[4], k)
-        t.alive = !!newest.tanks.find((r) => r[0] === t.id)?.[5]
         // (its tread marks, as the rules leave them)
         if (moved > 0.0005 && moved < 1) {
           t.travel += moved
@@ -1018,8 +1063,10 @@ export default function TanksGame() {
       // (a click or a mine asked for between rounds is not saved for the next)
       if (G.phase !== 'play') { input.current.fire = false; input.current.mine = false }
       if (G.mode === 'versus') { vsFrame(now, dt); draw(); return }
-      if (G.phase === 'play' || G.phase === 'hit' || G.phase === 'clear') {
-        const ev = R.step(G.world, dt, G.phase === 'play' ? readInput() : { move: { x: 0, y: 0 }, aim: null, fire: false, mine: false })
+      // (a round over, won or lost: nothing more moves, and what is in the air fades)
+      if (G.phase === 'hit' || G.phase === 'clear') R.settle(G.world, dt)
+      if (G.phase === 'play') {
+        const ev = R.step(G.world, dt, readInput())
         let killed = false
         for (const e of ev) {
           if (e.type === 'fire') play('fire', e.tank.kind.shellSpeed > 7)
@@ -1037,10 +1084,10 @@ export default function TanksGame() {
       }
       if (G.phase === 'play') {
         if (!R.playerOf(G.world).alive) {
-          G.phase = 'hit'; G.timer = 2.2; G.lives -= 1; show()
+          G.phase = 'hit'; G.timer = 2.2; G.lives -= 1; R.stopShells(G.world); show()
           setTimeout(() => play('lose'), 500)
         } else if (R.enemiesLeft(G.world) === 0) {
-          G.phase = 'clear'; G.timer = 2.4
+          G.phase = 'clear'; G.timer = 2.4; R.stopShells(G.world)
           earn(EARN.clear)
           if (G.round % 5 === 0 && G.lives < MAX_LIVES) { G.lives += 1; G.extra = true }
           show()

@@ -1051,6 +1051,32 @@ export function wallRegion(host, x, y, w, h, wPx, hPx, dark) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
+// The snow's lumps found ahead, before the season is put on (xmas-switch.js,
+// ThemeToggle.jsx): the first wallpaper drawn in its colours found them all
+// at once, a quarter of a second in the middle of the ornament's burst that
+// stood the show still. A shape at a time while the page is idle, or (now)
+// what is left of them all at once.
+let warming = null
+export function warmSnow(now = false) {
+  if (typeof document === 'undefined' || chosen === null) return
+  if (!warming) {
+    const pat = PATTERNS[chosen]
+    warming = { pat, todo: pat.shapes.map((sh, k) => [sh, k]).filter(([sh, k]) => sh.d && snowFor(pat, k)), queued: false }
+  }
+  const w = warming
+  const one = () => { const [sh, k] = w.todo.shift(); lumpsFor(w.pat, k, sh.d) }
+  if (now) { while (w.todo.length) one(); return }
+  if (w.queued || !w.todo.length) return
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 10 }), 30))
+  const step = (dl) => {
+    while (w.todo.length && dl.timeRemaining() > 2) one()
+    if (w.todo.length) idle(step)
+    else w.queued = false
+  }
+  w.queued = true
+  idle(step)
+}
+
 // A stretch of the wallpaper on its own, for a floor rather than a page (the
 // tank game's arena, TanksGame.jsx): the pattern this visit wears, the
 // window x, y, w, h of it (in its own units, a page 400 across), drawn

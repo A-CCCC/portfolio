@@ -7,6 +7,7 @@ import Navbar from './components/Navbar'
 import ScrollToTop from './components/ScrollToTop'
 import EggCrack from './components/EggCrack'
 import ThemeToggle from './components/ThemeToggle'
+import DomainNotice from './components/DomainNotice'
 import SiteFooter from './components/SiteFooter'
 import Loads from './components/Loads'
 // The front page comes with the site; every other page is fetched when it is
@@ -71,6 +72,7 @@ export default function App() {
       <ScrollToTop />
       <ShareNavigate />
       <ThemeToggle />
+      <DomainNotice />
       {/* the ways into the minigames and the tank game, cracked open (see the component) */}
       <EggCrack />
       {/* Nothing in the moment a page is still being fetched */}

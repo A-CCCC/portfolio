@@ -20,8 +20,7 @@ import * as R from '../../src/components/tanks-rules.js'
 
 const TICK_MS = 1000 / 30
 const INTRO = 2.4            // seconds of "Round n" before it starts
-const SETTLE = 1.0           // seconds after the first hit before the round is decided (both may go)
-const AFTER = 2.0            // and of the result before the next
+const AFTER = 2.5            // seconds of a round's result before the next
 const NO_SHOW = 20000        // ms to wait for the other player to come into the room
 const MAX_MESSAGE = 512      // bytes: an input is far smaller
 
@@ -134,6 +133,9 @@ export class TanksRoom extends DurableObject {
       // (a shot or a mine asked for is kept until a step takes it)
       if (m.f) I.fire = true
       if (m.m) I.mine = true
+    } else if (m?.t === 'ping') {
+      // (asked back at once: how long the way there and back takes)
+      safeSend(this.socks[side], json({ type: 'pong', c: m.c }))
     } else if (m?.t === 'rematch' && this.phase === 'over') {
       this.rematch[side] = true
       this.send({ type: 'rematch', want: this.rematch })
@@ -181,29 +183,32 @@ export class TanksRoom extends DurableObject {
   }
 
   tick() {
+    // (a fixed step: the Worker's clock stands still between messages, so the
+    // time gone by cannot be read from it)
     const dt = TICK_MS / 1000
     const w = this.world
     if (!w || this.phase === 'waiting' || this.phase === 'left') return
     // (a match over: nothing moves, and it has been sent as it ended)
     if (this.phase === 'over' && this.sentOver) return
-    let events = []
-    if (this.phase === 'play' || this.phase === 'point') {
-      // (once a tank is hit, neither is driven: the shells still out play out)
-      events = R.step(w, dt, { byTank: this.phase === 'play' ? { 1: this.take(0), 2: this.take(1) } : {} })
-    }
     const [a, b] = w.tanks
+    let events = []
+    if (this.phase === 'play') events = R.step(w, dt, { byTank: { 1: this.take(0), 2: this.take(1) } })
+    // (a round over: nothing more moves, and what is in the air fades)
+    else if (this.phase === 'point') R.settle(w, dt)
     if (this.phase === 'intro') {
       this.timer -= dt
       if (this.timer <= 0) this.phase = 'play'
     } else if (this.phase === 'play') {
-      if (!a.alive || !b.alive) { this.phase = 'point'; this.timer = SETTLE + AFTER }
-    } else if (this.phase === 'point') {
-      this.timer -= dt
-      // the round decided a moment after the first hit: whoever is still there
-      if (this.winner === null && this.timer <= AFTER) {
-        this.winner = a.alive && !b.alive ? 0 : b.alive && !a.alive ? 1 : -1
+      // the round over at the first hit: the shells still out burst where they
+      // are, and it goes to whoever is still there (to neither if both were hit at once)
+      if (!a.alive || !b.alive) {
+        this.phase = 'point'; this.timer = AFTER
+        R.stopShells(w)
+        this.winner = a.alive ? 0 : b.alive ? 1 : -1
         if (this.winner >= 0) this.score[this.winner] += 1
       }
+    } else if (this.phase === 'point') {
+      this.timer -= dt
       if (this.timer <= 0) {
         if (this.score[0] >= R.WIN_AT || this.score[1] >= R.WIN_AT) {
           this.phase = 'over'
