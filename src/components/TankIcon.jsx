@@ -10,8 +10,8 @@ import { useId } from 'react'
 
 // (in another colour for the shop's other tanks, TanksGame.jsx; `guns` 3
 // for the minigun's cluster of barrels, `matte` for its finish, without the
-// others' shine)
-export default function TankIcon({ size = 24, className, style, hue = 'var(--hue-1)', guns = 1, matte = false }) {
+// others' shine; `lob` for the artillery's long barrel tipped up)
+export default function TankIcon({ size = 24, className, style, hue = 'var(--hue-1)', guns = 1, matte = false, lob = false }) {
   const id = useId()
   const HUE = hue
   const shade = (pct) => `color-mix(in srgb, ${HUE} ${pct}%, #0a1222)`
@@ -31,7 +31,12 @@ export default function TankIcon({ size = 24, className, style, hue = 'var(--hue
       </defs>
       <g transform="translate(0 -1.4)">
         {/* the barrel, under the turret's edge, and its muzzle */}
-        {guns === 3 ? (
+        {lob ? (
+          <g transform="rotate(-32 12.5 9.4)">
+            <rect x="12" y="8.6" width="10.4" height="1.7" rx="0.6" style={{ fill: shade(60) }} />
+            <rect x="20.6" y="8.05" width="2.1" height="2.8" rx="0.4" style={{ fill: shade(45) }} />
+          </g>
+        ) : guns === 3 ? (
           <>
             {[7.9, 9, 10.1].map((y) => <rect key={y} x="13" y={y} width="8.4" height="0.85" rx="0.42" style={{ fill: shade(60) }} />)}
             <rect x="16.6" y="7.6" width="0.9" height="3.6" rx="0.3" style={{ fill: shade(45) }} />

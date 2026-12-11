@@ -64,6 +64,8 @@ const OWNED_KEY = 'tanks-owned'
 const CHOSEN_KEY = 'tanks-chosen'
 // (whether the final boss has been beaten here, which puts the minigun on sale)
 const BOSS_KEY = 'tanks-boss-beaten'
+// how many of the enemies' artillery you have destroyed (five, and yours is for sale)
+const ARTY_KEY = 'tanks-artillery-kills'
 // On the dev server (localhost) coins without end, to try every tank: none
 // spent, none kept, the count left as it was for the built site (and a
 // picker to go straight to any round)
@@ -75,8 +77,8 @@ const writeStore = (key, v) => { try { localStorage.setItem(key, JSON.stringify(
 // a tank's numbers, for its place in the shop
 const statsOf = (k) => [
   `Speed ${k.speed.toFixed(1)}`,
-  k.maxShells === Infinity ? 'unlimited shells' : `${k.maxShells} ${k.shellSpeed > 7 ? 'missiles' : 'shells'}`,
-  k.bounces === 0 ? 'no bounce' : k.bounces === 1 ? '1 bounce' : `${k.bounces} bounces`,
+  k.rounds ? `${k.rounds} shells, ${k.reloadEach} s to reload each` : k.maxShells === Infinity ? 'unlimited shells' : `${k.maxShells} ${k.shellSpeed > 7 ? 'missiles' : 'shells'}`,
+  k.lob ? `over walls, ${k.range} squares` : k.bounces === 0 ? 'no bounce' : k.bounces === 1 ? '1 bounce' : `${k.bounces} bounces`,
   k.mines === 0 ? 'no mines' : `${k.mines} ${k.mines === 1 ? 'mine' : 'mines'}`,
   ...(k.auto ? ['holds fire'] : []),
   ...(k.tough > 1 ? [`missiles take ${k.tough} hits`] : []),
@@ -257,6 +259,11 @@ export default function TanksGame() {
   const [owned, setOwned] = useState(() => { const o = readStore(OWNED_KEY, ['glass']); return Array.isArray(o) ? o : ['glass'] })
   const [beaten, setBeaten] = useState(() => readStore(BOSS_KEY, false) === true)
   const beatenRef = useRef(beaten)
+  const [artyKills, setArtyKills] = useState(() => Number(readStore(ARTY_KEY, 0)) || 0)
+  const artyRef = useRef(artyKills)
+  // (a tank for sale only once it has been earned: the minigun by beating the
+  // boss, the artillery by destroying `earnedBy` of the enemy's)
+  const locked = (k) => (k.afterBoss && !beaten) || (k.earnedBy && artyKills < k.earnedBy.n)
   const [chosen, setChosen] = useState(() => { const c = readStore(CHOSEN_KEY, 'glass'); return R.GARAGE[c] ? c : 'glass' })
   const chosenRef = useRef(chosen)
   const [shop, setShop] = useState(false)
@@ -268,7 +275,7 @@ export default function TanksGame() {
   }
   const buy = (id) => {
     const k = R.GARAGE[id]
-    if (!k || owned.includes(id) || coins < k.price || (k.afterBoss && !beaten)) return
+    if (!k || owned.includes(id) || coins < k.price || locked(k)) return
     const left = coins - k.price
     setCoins(left); if (!UNLIMITED) writeStore(COINS_KEY, left)
     const now = [...owned, id]
@@ -368,13 +375,14 @@ export default function TanksGame() {
       return [...by.values()]
     }
     const show = () => setHud({
-      phase: G.phase, round: G.round, lives: G.lives, extra: G.extra, kills: G.kills, unlocked: !!G.unlocked,
+      phase: G.phase, round: G.round, lives: G.lives, extra: G.extra, kills: G.kills, unlocked: !!G.unlocked, earned: G.earned || '',
       left: R.enemiesLeft(G.world), kinds: kinds(),
       mode: G.mode, vphase: V.phase, score: [...V.score], side: V.side, winner: V.winner, want: [...V.want], brought: [...V.brought], vround: V.round,
       vmode: V.mode, team: V.team, lobby: V.lobby, leftSide: V.leftSide,
     })
     const begin = (round, fresh) => {
       G.round = round
+      G.earned = ''
       if (fresh) G.rows = R.arenaFor(round)
       // (the round again after you were hit: a boss you had hurt gets back
       // only half of what it had lost, rounded your way)
@@ -528,7 +536,7 @@ export default function TanksGame() {
         else if (e.e === 'mine') play('mine')
         else if (e.e === 'overheat' || e.e === 'cooled') play(e.e)
         else if (e.e === 'hurt') { play('hurt'); if (t) { t.hurtAt = w.t; R.puff(w, t.x, t.y, 12, true) } }
-        else if (e.e === 'boom') { play('boom'); R.blastAt(w, e.x, e.y, R.BLAST_R) }
+        else if (e.e === 'boom') { play('boom'); R.blastAt(w, e.x, e.y, e.r || R.BLAST_R) }
         else if (e.e === 'kill') { play('boom'); if (t) { t.alive = false; R.blastAt(w, e.x, e.y, 1.1, t.kind.hue) } }
       }
       V.states.push({ at: performance.now(), d })
@@ -592,8 +600,10 @@ export default function TanksGame() {
         t.alive = !!nq?.[5]
         // (the minigun's barrels: how hot, and whether overheated)
         t.heat = nq?.[6] || 0; t.hot = !!nq?.[7]
-        // (and the hits it has left: the one alone, two against one)
+        // (and the hits it has left: the one alone, two against one; and how
+        // long its loaded shells have to go, the artillery's)
         t.hp = nq?.[8] ?? 1
+        t.loadsLeft = nq?.[9] || null
         let x = p[1] + (q[1] - p[1]) * k, y = p[2] + (q[2] - p[2]) * k
         const yours = t.side === V.side
         // yours driven here while a round is on (and stood still as it ends,
@@ -633,11 +643,14 @@ export default function TanksGame() {
         const q = B.d.shells.find((r) => r[0] === p[0])
         if (!q && b) return null
         const r = q || p, kd = kindOf(p[5])
-        return { id: p[0], x: p[1] + (r[1] - p[1]) * k, y: p[2] + (r[2] - p[2]) * k, vx: r[3], vy: r[4], owner: p[5], hue: kd.shellHue || kd.hue, fast: kd.shellSpeed > 7 }
+        const sh = { id: p[0], x: p[1] + (r[1] - p[1]) * k, y: p[2] + (r[2] - p[2]) * k, vx: r[3], vy: r[4], owner: p[5], hue: kd.shellHue || kd.hue, fast: kd.shellSpeed > 7 }
+        // (one lobbed: how high, where it comes down, and how far along)
+        if (p.length > 6) Object.assign(sh, { lob: true, z: p[6] + (r[6] - p[6]) * k, tx: p[7], ty: p[8], p: p[9] + (r[9] - p[9]) * k })
+        return sh
       }).filter(Boolean)
       const since = (now - B.at) / 1000
       w.mines = B.d.mines.map((m) => ({ id: m[0], x: m[1], y: m[2], age: m[3] + since, owner: m[4], hue: kindOf(m[4]).hue }))
-      for (const sh of w.shells) if (Math.random() < 0.7) w.smoke.push({ x: sh.x, y: sh.y, age: 0 })
+      for (const sh of w.shells) if (!sh.lob && Math.random() < 0.7) w.smoke.push({ x: sh.x, y: sh.y, age: 0 })
       w.t += dt
       R.settle(w, dt)
     }
@@ -684,9 +697,16 @@ export default function TanksGame() {
       // (up the screen is along the arena, stood on end)
       if (uprightRef.current) [x, y] = [-y, x]
       // aimed by the thumb (an angle) or the mouse (a point)
-      let aim = I.pointer && !touchNow ? toWorld(I.pointer, BARREL_Z) : null
       const P = R.playerOf(G.world)
-      if (I.aimAngle != null && P) aim = { x: P.x + Math.cos(I.aimAngle) * 4, y: P.y + Math.sin(I.aimAngle) * 4 }
+      // (artillery's shells come down on the floor: aimed at the floor under the pointer)
+      let aim = I.pointer && !touchNow ? toWorld(I.pointer, P?.kind.lob ? 0 : BARREL_Z) : null
+      if (I.aimAngle != null && P) {
+        // (artillery: as far as the thumb pushed, out of its range; tapped,
+        // as far as the nearest tank)
+        let far = 4
+        if (P.kind.lob) far = I.aimReach != null ? P.kind.range * Math.max(0.15, I.aimReach) : nearestFar(P)
+        aim = { x: P.x + Math.cos(I.aimAngle) * far, y: P.y + Math.sin(I.aimAngle) * far }
+      }
       // (a tank that fires as long as it is held: the button down, or the
       // right thumb aiming)
       const hold = !!(P?.kind.auto && (I.firing || I.aim?.aiming))
@@ -956,7 +976,7 @@ export default function TanksGame() {
           g.addColorStop(0, `rgba(255, 140, 60, ${0.5 * warm})`); g.addColorStop(1, 'rgba(255, 140, 60, 0)')
           ctx.fillStyle = g; ctx.fillRect(0, -0.42, 0.84, 0.84)
         }
-      } else if (!t.kind.salvo) {
+      } else if (!t.kind.salvo && !t.kind.lob) {
         ctx.fillStyle = shade(hue, -0.4)
         ctx.beginPath(); ctx.roundRect(0, -0.07, 0.58, 0.14, 0.04); ctx.fill()
         ctx.fillStyle = shade(hue, -0.55)
@@ -1053,6 +1073,33 @@ export default function TanksGame() {
           }
         }
       }
+      // (the artillery's: a long barrel from the turret's middle, tipped up,
+      // a cradle under it and a wide muzzle at its end)
+      if (t.kind.lob) {
+        const c = Math.cos(t.turret), s = Math.sin(t.turret)
+        const pt = (x, y, z) => {
+          const q = toView(t.x + (c * x - s * y) * big, t.y + (s * x + c * y) * big)
+          return proj(q.x, q.y, z * big)
+        }
+        const UP = 0.5, X0 = -0.02, Z0 = 0.45, L = 0.66
+        const along = (a, y, dz = 0) => pt(X0 + a * Math.cos(UP), y, Z0 + a * Math.sin(UP) + dz)
+        const quad = (ps) => { ctx.beginPath(); ps.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.fill() }
+        flat()
+        // the cradle, a block on the turret it pivots in
+        ctx.fillStyle = shade(hue, -0.5)
+        quad([pt(-0.12, -0.11, 0.43), pt(0.12, -0.11, 0.43), pt(0.12, 0.11, 0.43), pt(-0.12, 0.11, 0.43)])
+        // the barrel: its underside, then its top lit, then the muzzle and bore
+        const r = 0.055
+        ctx.fillStyle = shade(hue, -0.62)
+        quad([along(0, -r, -0.03), along(L, -r, -0.03), along(L, r, -0.03), along(0, r, -0.03)])
+        ctx.fillStyle = shade(hue, -0.3 + 0.2 * gloss)
+        quad([along(0, -r), along(L, -r), along(L, r), along(0, r)])
+        ctx.fillStyle = shade(hue, -0.55)
+        quad([along(L - 0.12, -r * 1.5), along(L, -r * 1.5), along(L, r * 1.5), along(L - 0.12, r * 1.5)])
+        const m = along(L + 0.005, 0)
+        ctx.fillStyle = '#0b0c0e'
+        ctx.beginPath(); ctx.arc(m.x, m.y, r * 0.75 * big, 0, Math.PI * 2); ctx.fill()
+      }
       // (just hit, and still going: a white flash over it)
       if (t.hurtAt != null && G.world.t - t.hurtAt < 0.18) {
         ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * (1 - (G.world.t - t.hurtAt) / 0.18)})`
@@ -1084,10 +1131,23 @@ export default function TanksGame() {
       const at = (sx, sy) => (uprightRef.current ? { x: P.x - sy, y: P.y + sx } : { x: P.x + sx, y: P.y + sy })
       // (a minigun has no count of shells, only its heat: the bar in the
       // pips' place, as long as five of them)
-      const n = P.kind.maxShells === Infinity ? 5 : P.kind.maxShells, gap = 0.21
+      // (loaded shells, the artillery's: how long until each is ready, as the
+      // rules have it or, online, as the server sent it; each pip filling
+      // round as it loads)
+      const left = P.kind.rounds ? (w.versus ? P.loadsLeft || [] : R.loadsLeft(w, P)) : null
+      const n = left ? P.kind.rounds : P.kind.maxShells === Infinity ? 5 : P.kind.maxShells, gap = 0.21
       for (let i = 0; i < n && !P.kind.heat; i += 1) {
         const q = at((i - (n - 1) / 2) * gap, 0.72)
-        const ready = i < n - out
+        // (the ready ones first, then the one soonest ready)
+        const wait = left ? [...left].sort((a, b) => a - b)[i] || 0 : 0
+        const ready = left ? wait <= 0 : i < n - out
+        if (left && !ready) {
+          ctx.fillStyle = rgba(pal.text, 0.15)
+          ctx.beginPath(); ctx.arc(q.x, q.y, 0.075, 0, Math.PI * 2); ctx.fill()
+          ctx.fillStyle = pal.dark ? 'rgba(255, 255, 255, 0.7)' : rgba(pal.resolve(P.kind.hue), 0.75)
+          ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.arc(q.x, q.y, 0.075, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - wait / P.kind.reloadEach)); ctx.closePath(); ctx.fill()
+          continue
+        }
         ctx.beginPath(); ctx.arc(q.x, q.y, 0.075, 0, Math.PI * 2)
         ctx.fillStyle = ready ? (pal.dark ? '#ffffff' : pal.resolve(P.kind.hue)) : rgba(pal.text, 0.15)
         ctx.fill()
@@ -1134,7 +1194,8 @@ export default function TanksGame() {
       for (const t of w.tanks) {
         if (!t.alive) continue
         const at = (sx, sy) => (uprightRef.current ? { x: t.x - sy, y: t.y + sx } : { x: t.x + sx, y: t.y + sy })
-        const bar = t.kind.boss || (w.versus && t.maxHp > 1)
+        // (yours shown under it instead, by drawReady)
+        const bar = t.kind.boss || (w.versus && t.maxHp > 1 && t.side !== V.side)
         if (w.versus && V.mode !== '1v1' && t.side !== V.side) {
           const q = at(0, bar ? -1.42 : -1.1), v = toView(q.x, q.y), c = proj(v.x, v.y, 0)
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -1183,6 +1244,7 @@ export default function TanksGame() {
     // A shell, flying at the height of the barrels, its shadow on the floor
     const SHELL_Z = BARREL_Z
     const drawShell = (s) => {
+      if (s.lob) { drawLobbed(s); return }
       const a = Math.atan2(s.vy, s.vx)
       plane(0)
       ctx.fillStyle = rgba(pal.shadow, 0.28)
@@ -1194,6 +1256,45 @@ export default function TanksGame() {
       ctx.beginPath(); ctx.roundRect(-0.14, -0.065, 0.28, 0.13, 0.065); ctx.fill()
       ctx.fillStyle = pal.resolve(s.hue)
       ctx.beginPath(); ctx.roundRect(-0.14, -0.065, 0.1, 0.13, [0.065, 0, 0, 0.065]); ctx.fill()
+    }
+    // An artillery shell in the air: a round shell in its tank's colour, lit
+    // from above, its shadow on the floor under it smaller and fainter the
+    // higher it is
+    const drawLobbed = (s) => {
+      const z = s.z || 0, k = 1 / (1 + z * 0.7)
+      plane(0)
+      ctx.fillStyle = rgba(pal.shadow, 0.32 * k)
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, 0.17 * k, 0.13 * k, 0, 0, Math.PI * 2); ctx.fill()
+      plane(SHELL_Z + z)
+      const hue = pal.resolve(s.hue)
+      const g = ctx.createRadialGradient(s.x - 0.04, s.y - 0.05, 0.01, s.x, s.y, 0.15)
+      g.addColorStop(0, shade(hue, 0.55)); g.addColorStop(0.55, hue); g.addColorStop(1, shade(hue, -0.55))
+      ctx.fillStyle = g
+      ctx.beginPath(); ctx.arc(s.x, s.y, 0.14, 0, Math.PI * 2); ctx.fill()
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 0.025
+      ctx.stroke()
+    }
+    // Where an artillery shell will come down, on the floor: a ring as wide
+    // as its burst, filling in as it falls (red for anyone else's, so you
+    // can get out of the way; faint in your own colour for yours)
+    const drawLandings = (w) => {
+      plane(0)
+      const P = R.playerOf(w)
+      for (const s of w.shells) {
+        if (!s.lob) continue
+        const p = s.p ?? Math.min(1, s.age / s.dur)
+        const mine = P && s.owner === P.id
+        const hue = mine ? pal.resolve(s.hue) : '#ff3b2f'
+        const pulse = 0.75 + 0.25 * Math.sin(performance.now() / (p > 0.7 ? 60 : 120))
+        ctx.fillStyle = rgba(hue, (mine ? 0.08 : 0.12 + 0.2 * p) * pulse)
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.fill()
+        ctx.strokeStyle = rgba(hue, (mine ? 0.35 : 0.75) * pulse); ctx.lineWidth = 0.05
+        ctx.setLineDash(mine ? [0.12, 0.1] : [])
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
+        ctx.setLineDash([])
+        // (and closing in to it as it comes down)
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R * (1 - p) + 0.08, 0, Math.PI * 2); ctx.stroke()
+      }
     }
     // A missile (the rocket tank's, and the dart's): a long white body with
     // a pointed nose in its tank's colour, fins at its tail, and a flame
@@ -1287,6 +1388,29 @@ export default function TanksGame() {
         return
       }
       if (!I.pointer || touchNow) return
+      // artillery: the arc its shell will take, from the end of its barrel
+      // over whatever is in the way to where it comes down (the floor under
+      // the pointer, no further than its range), and the ring of its burst there
+      if (P.kind.lob) {
+        const at = toWorld(I.pointer, 0)
+        const far = Math.max(1.4, Math.min(P.kind.range, Math.hypot(at.x - P.x, at.y - P.y)))
+        const c = Math.cos(P.turret), s = Math.sin(P.turret)
+        const tx = Math.max(0.3, Math.min(R.COLS - 0.3, P.x + c * far)), ty = Math.max(0.3, Math.min(R.ROWS - 0.3, P.y + s * far))
+        const x0 = P.x + c * 0.55, y0 = P.y + s * 0.55, h = 0.9 + Math.hypot(tx - x0, ty - y0) * 0.16
+        for (let i = 1; i < 16; i += 1) {
+          const p = i / 16
+          plane(SHELL_Z + 4 * h * p * (1 - p))
+          ctx.fillStyle = rgba(pal.text, 0.18 + 0.3 * (1 - Math.abs(p - 0.5)))
+          ctx.beginPath(); ctx.arc(x0 + (tx - x0) * p, y0 + (ty - y0) * p, 0.05, 0, Math.PI * 2); ctx.fill()
+        }
+        plane(0)
+        ctx.strokeStyle = rgba(pal.text, 0.6); ctx.lineWidth = 0.05
+        ctx.setLineDash([0.14, 0.1])
+        ctx.beginPath(); ctx.arc(tx, ty, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
+        ctx.setLineDash([])
+        ctx.beginPath(); ctx.moveTo(tx - 0.22, ty); ctx.lineTo(tx + 0.22, ty); ctx.moveTo(tx, ty - 0.22); ctx.lineTo(tx, ty + 0.22); ctx.stroke()
+        return
+      }
       // the crosshair goes only so far from the tank, however far off the
       // pointer is: on the line towards it, at most AIM_REACH squares out
       // (and never past the arena's edge)
@@ -1332,6 +1456,7 @@ export default function TanksGame() {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       drawFloor(w)
       for (const m of w.mines) drawMine(m)
+      drawLandings(w)
       const L = looks()
       drawBorder(L, 'back')
       const items = []
@@ -1343,7 +1468,8 @@ export default function TanksGame() {
         }
       }
       for (const t of w.tanks) if (t.alive) items.push({ near: toView(t.x, t.y).y + 0.45, draw: () => drawTank(t) })
-      for (const sh of w.shells) items.push({ near: toView(sh.x, sh.y).y + 0.1, draw: () => drawShell(sh) })
+      // (a shell lobbed high, in front of what it is over)
+      for (const sh of w.shells) items.push({ near: toView(sh.x, sh.y).y + 0.1 + (sh.lob ? (sh.z || 0) * 4 : 0), draw: () => drawShell(sh) })
       items.sort((p, q) => p.near - q.near)
       for (const it of items) it.draw()
       drawSmoke(w)
@@ -1382,7 +1508,15 @@ export default function TanksGame() {
           else if (e.type === 'kill') {
             killed = true
             play('boom')
-            if (!e.tank.player) { G.kills += 1; earn(e.tank.kind.boss ? EARN.boss : EARN.kill); if (e.tank.kind.boss) beatBoss() }
+            if (!e.tank.player) {
+              G.kills += 1; earn(e.tank.kind.boss ? EARN.boss : EARN.kill); if (e.tank.kind.boss) beatBoss()
+              // (an enemy artillery: one more towards yours, and said so the time it is earned)
+              if (e.tank.type === R.GARAGE.artillery.earnedBy.type) {
+                const n = artyRef.current + 1
+                artyRef.current = n; setArtyKills(n); writeStore(ARTY_KEY, n)
+                if (n === R.GARAGE.artillery.earnedBy.n) G.earned = 'The Artillery is in the shop now'
+              }
+            }
           }
         }
         if (killed) show()
@@ -1482,11 +1616,18 @@ export default function TanksGame() {
       for (const t of w.tanks) {
         if (t.player || !t.alive) continue
         const a = Math.atan2(t.y - P.y, t.x - P.x), d = Math.hypot(t.x - P.x, t.y - P.y)
-        const clear = R.traceShot(w, P, a, 0).tank === t
+        // (artillery: walls or not)
+        const clear = P.kind.lob || R.traceShot(w, P, a, 0).tank === t
         const score = d + (clear ? 0 : 100)
         if (!best || score < best.score) best = { a, score }
       }
       return best ? best.a : P.turret
+    }
+    // how far off the nearest other tank is (as far as it reaches, if none)
+    const nearestFar = (P) => {
+      let far = Infinity
+      for (const t of G.world.tanks) if (t !== P && t.alive) far = Math.min(far, Math.hypot(t.x - P.x, t.y - P.y))
+      return Math.min(P.kind.range, far)
     }
     const onTouchDown = (e) => {
       if (e.pointerType !== 'touch' || e.target.closest('button, a, .tanks-shop')) return
@@ -1506,7 +1647,7 @@ export default function TanksGame() {
         else if (I.aim?.id === e.pointerId) {
           const d = push(I.aim, e)
           if (d > AIMED) I.aim.aiming = true
-          if (I.aim.aiming) I.aimAngle = screenToArena(I.aim.x, I.aim.y)
+          if (I.aim.aiming) { I.aimAngle = screenToArena(I.aim.x, I.aim.y); I.aimReach = Math.min(1, Math.hypot(I.aim.x, I.aim.y) / STICK) }
           showStick('aim', I.aim)
         }
         return
@@ -1531,11 +1672,11 @@ export default function TanksGame() {
       showStick('aim', null)
       if (e.type === 'pointerup' && G.phase === 'play') {
         // let go aimed: fired that way; tapped: at the nearest tank
-        if (!st.aiming) I.aimAngle = nearestAim()
-        else I.aimAngle = screenToArena(st.x, st.y)
+        if (!st.aiming) { I.aimAngle = nearestAim(); I.aimReach = null }
+        else { I.aimAngle = screenToArena(st.x, st.y); I.aimReach = Math.min(1, Math.hypot(st.x, st.y) / STICK) }
         I.fire = true
         // (the angle held for the frame that fires, then given back)
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (!input.current.aim) input.current.aimAngle = null }))
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (!input.current.aim) { input.current.aimAngle = null; input.current.aimReach = null } }))
       } else I.aimAngle = null
     }
     const noMenu = (e) => e.preventDefault()
@@ -1584,8 +1725,8 @@ export default function TanksGame() {
     intro: { big: hud.round === R.BOSS_ROUND ? 'Final boss' : `Round ${hud.round}`, small: hud.round === R.BOSS_ROUND ? 'It takes six hits. Wait for its barrels to overheat' : tanks(hud.left), kinds: hud.kinds },
     clear: hud.round === R.BOSS_ROUND
       ? { big: 'Boss down!', small: `+${EARN.boss} coins${hud.unlocked ? '  ·  The Minigun is in the shop now' : ''}${hud.extra ? '  ·  Extra life!' : ''}  ·  On to round ${hud.round + 1}` }
-      : { big: 'Round clear!', small: hud.extra ? 'Extra life!' : `On to round ${hud.round + 1}` },
-    hit: { big: 'Hit!', small: hud.lives > 0 ? `${hud.lives} ${hud.lives === 1 ? 'life' : 'lives'} left` : 'No lives left' },
+      : { big: 'Round clear!', small: `${hud.earned ? `${hud.earned}  ·  ` : ''}${hud.extra ? 'Extra life!' : `On to round ${hud.round + 1}`}` },
+    hit: { big: 'Hit!', small: `${hud.earned ? `${hud.earned}  ·  ` : ''}${hud.lives > 0 ? `${hud.lives} ${hud.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` },
     over: {
       big: 'Game over',
       small: `You reached round ${hud.round} and took out ${hud.kills} ${hud.kills === 1 ? 'tank' : 'tanks'}. ${tap} to play again`,
@@ -1607,7 +1748,7 @@ export default function TanksGame() {
     joining: { big: ffa || two ? 'Match starting!' : 'Opponent found!', small: 'Joining the match' },
     intro: {
       big: `Round ${hud.vround}`, small: `${scoreSaid}  ·  first to ${R.WIN_AT} wins`,
-      kinds: sides.map((k, i) => ({ name: `${named(i)} (${k.name}${M.hp?.[i] > 1 ? `, ${M.hp[i]} hits` : ''})`, hue: k.hue, n: 1 })),
+      kinds: sides.map((k, i) => { const hits = Math.max(M.hp?.[i] || 1, k.hp || 1); return { name: `${named(i)} (${k.name}${hits > 1 ? `, ${hits} hits` : ''})`, hue: k.hue, n: 1 } }),
     },
     point: hud.winner === null ? null : {
       big: won
@@ -1739,7 +1880,7 @@ export default function TanksGame() {
                         const k = seat && R.garageKind(seat.tank)
                         return (
                           <div key={i} className={`tanks-shop-item tanks-lobby-seat${seat?.you ? ' tanks-shop-chosen' : ''}`}>
-                            {k ? <TankIcon size={36} hue={k.hue} guns={k.auto ? 3 : 1} matte={k.matte} /> : <span className="tanks-lobby-empty" aria-hidden="true" />}
+                            {k ? <TankIcon size={36} hue={k.hue} guns={k.auto ? 3 : 1} matte={k.matte} lob={k.lob} /> : <span className="tanks-lobby-empty" aria-hidden="true" />}
                             <div className="tanks-shop-words">
                               <strong>{seat ? (seat.you ? 'You' : 'Taken') : 'Empty seat'}</strong>
                               <small>{k ? k.name : ffa ? `Player ${i + 1}` : two && i === 2 ? 'Alone' : `Teammate ${i + 1}`}</small>
@@ -1781,7 +1922,7 @@ export default function TanksGame() {
                     const have = owned.includes(id)
                     return (
                       <div key={id} className={`tanks-shop-item${chosen === id ? ' tanks-shop-chosen' : ''}`}>
-                        <TankIcon size={52} hue={k.hue} guns={k.auto ? 3 : 1} matte={k.matte} />
+                        <TankIcon size={52} hue={k.hue} guns={k.auto ? 3 : 1} matte={k.matte} lob={k.lob} />
                         <div className="tanks-shop-words">
                           <strong>{k.name}</strong>
                           <span>{k.blurb}</span>
@@ -1793,6 +1934,8 @@ export default function TanksGame() {
                             ? <button type="button" className="pool-button" onClick={() => drive(id)}>Drive</button>
                             : k.afterBoss && !beaten
                               ? <button type="button" className="pool-button" disabled title="Beat the final boss, after round 12, to buy it">Beat the boss</button>
+                              : k.earnedBy && artyKills < k.earnedBy.n
+                                ? <button type="button" className="pool-button" disabled title={`Destroy ${k.earnedBy.n} enemy artillery tanks, from round ${R.BOSS_ROUND + 3} on, to buy it`}>{artyKills}/{k.earnedBy.n} artillery</button>
                               : <button type="button" className="pool-button pool-button-go" disabled={coins < k.price} onClick={() => buy(id)}>Buy · {k.price}</button>}
                       </div>
                     )

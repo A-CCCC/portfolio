@@ -319,7 +319,7 @@ export class TanksRoom extends DurableObject {
       else if (e.type === 'clink') ev.push({ e: 'clink', x: r3(e.x), y: r3(e.y) })
       else if (e.type === 'mine') ev.push({ e: 'mine', id: e.tank.id })
       else if (e.type === 'overheat' || e.type === 'cooled' || e.type === 'hurt') ev.push({ e: e.type, id: e.tank.id })
-      else if (e.type === 'boom') { ev.push({ e: 'boom', x: r3(e.x), y: r3(e.y) }); gridChanged = true }
+      else if (e.type === 'boom') { ev.push({ e: 'boom', x: r3(e.x), y: r3(e.y), r: e.r }); gridChanged = true }
       else if (e.type === 'kill') ev.push({ e: 'kill', id: e.tank.id, x: r3(e.tank.x), y: r3(e.tank.y) })
     }
     const out = {
@@ -327,8 +327,12 @@ export class TanksRoom extends DurableObject {
       winner: this.winner, timer: r3(Math.max(0, this.timer)), rematch: this.rematch,
       // (and how hot its barrels are, and whether overheated: the minigun's;
       // and the hits it has left)
-      tanks: w.tanks.map((t) => [t.id, r3(t.x), r3(t.y), r3(t.body), r3(t.turret), t.alive ? 1 : 0, r3(t.heat || 0), t.hot ? 1 : 0, t.hp ?? 1]),
-      shells: w.shells.map((s) => [s.id, r3(s.x), r3(s.y), r3(s.vx), r3(s.vy), s.owner]),
+      // (and the seconds until each of its loaded shells is ready: the artillery's)
+      tanks: w.tanks.map((t) => [t.id, r3(t.x), r3(t.y), r3(t.body), r3(t.turret), t.alive ? 1 : 0, r3(t.heat || 0), t.hot ? 1 : 0, t.hp ?? 1,
+        R.loadsLeft(w, t)?.map(r3) ?? 0]),
+      // (an artillery shell's, lobbed: how high, where it comes down, and how far along)
+      shells: w.shells.map((s) => [s.id, r3(s.x), r3(s.y), r3(s.vx), r3(s.vy), s.owner,
+        ...(s.lob ? [r3(s.z || 0), r3(s.tx), r3(s.ty), r3(Math.min(1, s.age / s.dur))] : [])]),
       mines: w.mines.map((m) => [m.id, r3(m.x), r3(m.y), r3(m.age), m.owner]),
       ev,
     }

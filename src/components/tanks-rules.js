@@ -21,6 +21,8 @@ const MINE_ARM = 1.0                  // seconds before a mine can go off
 const MINE_FUSE = 10                  // and when it goes off by itself
 const MINE_TRIGGER = 0.8              // how near a tank sets it off
 export const BLAST_R = 1.7
+// how far an artillery shell's burst reaches where it lands
+export const LOB_R = 0.95
 const LAST_MARK = 0.2                 // squares between tread marks
 
 // The tanks, after the ones in Wii Play's tank game: yours fires up to
@@ -42,7 +44,7 @@ export const TYPES = {
   c: { name: 'Banker', hue: 'var(--hue-5)', speed: 0.6, shellSpeed: 5, bounces: 2, maxShells: 2, cooldown: 1.8, turn: 1.8, aim: 'bank', jitter: 0.03, dodge: 0.4, wander: 3 },
   d: { name: 'Dart', hue: 'var(--hue-2)', speed: 1.5, shellSpeed: 9, bounces: 0, maxShells: 1, cooldown: 1.7, turn: 2.4, aim: 'lead', jitter: 0.02, dodge: 0.6, wander: 5 },
   e: { name: 'Sapper', hue: 'var(--hue-4)', speed: 2.0, shellSpeed: 4.8, bounces: 1, maxShells: 1, cooldown: 2.2, turn: 2, aim: 'direct', jitter: 0.06, dodge: 0.5, wander: 6, mines: 3 },
-  f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true },
+  f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true, wise: true },
   // the dart grown up: a launcher in army green, a pod of six rockets lying
   // along its turret, two rows of three, that looses all six in a quick salvo (`salvo`, one each
   // `cooldown`), missiles that stop at the first wall, and then has to load
@@ -50,12 +52,23 @@ export const TYPES = {
   // (its missiles the rocket tank's own, `shellHue` their colour where it
   // is not the tank's)
   h: { name: 'Launcher', hue: '#2f5d3a', shellHue: 'var(--hue-2)', speed: 1.7, shellSpeed: 8.5, bounces: 0, maxShells: 6, cooldown: 0.13, salvo: 6, reload: 2.6,
-    spread: 0.045, turn: 3, aim: 'lead', jitter: 0.03, dodge: 0.75, wander: 5 },
+    spread: 0.045, turn: 3, aim: 'lead', jitter: 0.03, dodge: 0.75, wander: 5, wise: true },
+  // artillery: a long barrel tipped up, that lobs a shell over the walls
+  // (`lob`) to where you are (or are going), up to `range` squares off, to
+  // burst where it lands (LOB_R) and take out any tank there, slow to
+  // reload; you see where it will come down; in the rounds made up after
+  // the boss
+  i: { name: 'Artillery', hue: '#8a7a48', speed: 0.9, shellSpeed: 4.2, bounces: 0, maxShells: 1, cooldown: 3.2, lob: true, range: 11,
+    turn: 1.8, aim: 'lob', jitter: 0.55, dodge: 0.45, wander: 3 },
+  // (`wise`: the hunter, the launcher and the boss know what artillery is
+  // about: against yours they rush in close, under where it can safely
+  // lob, quicker, finding their way again often as you move, and they never
+  // miss seeing where a shell is coming down)
   // the final boss (BOSS, after the rounds made by hand): a minigun of its
   // own, in matte black, that takes six hits (`hp`) and sprays while it can
   // see you, until its barrels overheat and it has to stop and cool
   g: { name: 'Minigun', hue: '#26282c', matte: true, boss: true, hp: 6, speed: 1.1, shellSpeed: 6, bounces: 0, maxShells: Infinity, cooldown: 0.2,
-    auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4 },
+    auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4, wise: true },
 }
 
 // The shop's tanks (TanksGame.jsx), to drive in place of yours, in the
@@ -84,18 +97,26 @@ export const GARAGE = {
   hunter: { name: 'Hunter', hue: TYPES.f.hue, alt: 'var(--hue-5)', price: 80,
     speed: 2.8, shellSpeed: 7, bounces: 1, maxShells: 4, cooldown: 0.18, mines: 2,
     blurb: 'Quick on its treads, quick shells, and four of them out at once.' },
+  // (the artillery: shells lobbed over the walls to where you aim, no
+  // further than `range`, a little scattered, bursting where they land; not
+  // held back by how many are out but loaded: `rounds` of them, each loaded
+  // again `reloadEach` seconds after it goes, whether or not it has landed; for
+  // sale only once you have destroyed five of the enemy's, `earnedBy`)
+  artillery: { name: 'Artillery', hue: TYPES.i.hue, alt: 'var(--hue-4)', price: 250, earnedBy: { type: 'i', n: 5 },
+    speed: 1.9, shellSpeed: 5, bounces: 0, maxShells: Infinity, rounds: 2, reloadEach: 2.2, cooldown: 0.3, mines: 1, lob: true, range: 10, scatter: 0.15,
+    blurb: 'Lobs its shells over the walls to wherever you aim, up to ten squares off. Each bursts where it lands and takes out any tank close by, yours too. Two shells, each loaded again 2.2 seconds after it is fired. Slow to drive, one mine. For sale once you have destroyed five enemy artillery tanks (from round 16).' },
   // (the strongest, and the dearest: ten out at once, five a second while
   // held; what it gives up, the slowest treads in the
   // shop, shells that stop at the first wall and stray a little, and mines)
   // (and only for sale once the boss, a minigun of its own, has been beaten:
   // `afterBoss`)
-  minigun: { name: 'Minigun', hue: '#26282c', alt: '#6a7079', matte: true, price: 120, afterBoss: true,
+  minigun: { name: 'Minigun', hue: '#26282c', alt: '#6a7079', matte: true, price: 250, afterBoss: true,
     speed: 1.5, shellSpeed: 6, bounces: 0, maxShells: Infinity, cooldown: 0.2, mines: 0, auto: true, spread: 0.04, hp: 2,
     // (no count of shells out, as the others have: held down, hot in about
     // three seconds, fifteen shots or so; then two seconds cooling before it
     // can fire again)
     heat: 0.12, cool: 0.28, coolHot: 0.5,
-    blurb: 'The strongest there is. Hold to fire: no limit on shells, only on heat, its barrels overheating after about three seconds and cooling for two. Its shells scatter a little and do not bounce. Armoured: it takes two hits to stop it. It is the slowest tank to drive, and it carries no mines.' },
+    blurb: 'The strongest there is. Hold to fire: no limit on shells, only on heat, its barrels overheating after about three seconds and cooling for two. Its shells scatter a little and do not bounce. Armoured: it takes two hits to stop it, online too. It is the slowest tank to drive, and it carries no mines.' },
 }
 export const garageKind = (id) => GARAGE[id] || GARAGE.glass
 
@@ -412,7 +433,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 export function makeLayout(round) {
   const past = round - LEVELS.length
   const extra = Math.min(3, 1 + Math.floor((past - 1) / 3))
-  const pool = ['b', 'c', 'd', 'e', 'f', 'h', 'a', 'c', 'd', 'e', 'f', 'h']
+  const pool = ['b', 'c', 'd', 'e', 'f', 'h', 'i', 'a', 'c', 'd', 'e', 'f', 'h', 'i']
   const reach = Math.min(pool.length, 6 + Math.floor(past / 2))
   const pick = () => pool[Math.floor(Math.random() * reach)]
   for (let tries = 0; tries < 40; tries += 1) {
@@ -519,6 +540,13 @@ export function newRound(rows, down = new Set(), yours = 'glass') {
 }
 
 const shellsOf = (w, t) => w.shells.filter((s) => s.owner === t.id).length
+// (a tank whose shells are loaded, `rounds`, rather than counted out: when
+// each will be ready, by the round's clock)
+const loadsOf = (w, t) => (t.loads ??= Array(t.kind.rounds).fill(0))
+// whether a tank has a shell it may fire: one loaded, or fewer out than it may have
+const hasShell = (w, t) => (t.kind.rounds ? loadsOf(w, t).some((at) => at <= w.t) : shellsOf(w, t) < t.kind.maxShells)
+// how long until each of a tank's loaded shells is ready (none for the others)
+export const loadsLeft = (w, t) => (t.kind.rounds ? loadsOf(w, t).map((at) => Math.max(0, at - w.t)) : null)
 const minesOf = (w, t) => w.mines.filter((m) => m.owner === t.id).length
 
 // (the launcher's tubes across its turret, in the order it fires them: the
@@ -526,7 +554,7 @@ const minesOf = (w, t) => w.mines.filter((m) => m.owner === t.id).length
 // TanksGame.jsx draws them where these are)
 const POD_TUBES = [-0.12, 0.12, 0, -0.12, 0.12, 0]
 
-function fire(w, t, angle, events) {
+function fire(w, t, angle, events, at = null) {
   // (from the tube whose turn it is, to one side of the turret)
   const side = t.kind.salvo ? POD_TUBES[(t.kind.salvo - (t.salvoLeft || t.kind.salvo)) % POD_TUBES.length] : 0
   const tc = Math.cos(t.turret), ts = Math.sin(t.turret)
@@ -534,6 +562,11 @@ function fire(w, t, angle, events) {
   const c = Math.cos(angle), s = Math.sin(angle)
   const x = t.x + c * 0.5 - ts * side, y = t.y + s * 0.5 + tc * side
   t.cool = t.kind.cooldown
+  // (a loaded shell: the first ready one used, and loading again from now)
+  if (t.kind.rounds) {
+    const loads = loadsOf(w, t), i = loads.findIndex((at) => at <= w.t)
+    if (i >= 0) loads[i] = w.t + t.kind.reloadEach
+  }
   // (a salvo: the last of it fired, all of them loaded again before the next)
   if (t.kind.salvo) {
     t.salvoLeft = (t.salvoLeft || t.kind.salvo) - 1
@@ -544,9 +577,27 @@ function fire(w, t, angle, events) {
     t.heat = (t.heat || 0) + t.kind.heat
     if (t.heat >= 1) { t.heat = 1; t.hot = true; events.push({ type: 'overheat', tank: t }) }
   }
+  if (t.kind.lob) { lob(w, t, angle, at); return }
   // (the barrel's end inside a wall: the shell bursts there)
   if (stopsShell(w.grid, Math.floor(x), Math.floor(y))) { puff(w, t.x + c * 0.4, t.y + s * 0.4, 6); return }
   w.shells.push({ id: w.next++, x, y, vx: c * t.kind.shellSpeed, vy: s * t.kind.shellSpeed, left: t.kind.bounces, owner: t.id, hue: t.kind.shellHue || t.kind.hue, age: 0, fast: t.kind.shellSpeed > 7, bossHit: t.kind.bossHit || 1, tough: t.kind.tough || 1 })
+}
+
+// An artillery shell: up from the end of the barrel and over whatever is in
+// the way, to come down where it was aimed (`at`: no further than the tank's
+// range, nor nearer than just past its barrel; a little off, by `scatter`),
+// as high at the top as the way is long; burst there by step()
+function lob(w, t, angle, at) {
+  const k = t.kind, c = Math.cos(angle), s = Math.sin(angle)
+  const far = Math.max(1.4, Math.min(k.range, at ? Math.hypot(at.x - t.x, at.y - t.y) : k.range))
+  const tx = Math.max(0.3, Math.min(COLS - 0.3, t.x + c * far + randn() * (k.scatter || 0)))
+  const ty = Math.max(0.3, Math.min(ROWS - 0.3, t.y + s * far + randn() * (k.scatter || 0)))
+  const x0 = t.x + c * 0.55, y0 = t.y + s * 0.55
+  const d = Math.hypot(tx - x0, ty - y0), dur = Math.max(0.6, d / k.shellSpeed)
+  w.shells.push({
+    id: w.next++, x: x0, y: y0, x0, y0, tx, ty, z: 0, h: 0.9 + d * 0.16, dur, lob: true,
+    vx: (tx - x0) / dur, vy: (ty - y0) / dur, left: 0, owner: t.id, hue: k.shellHue || k.hue, age: 0, fast: false, bossHit: 1, tough: 1,
+  })
 }
 
 function layMine(w, t, events) {
@@ -584,20 +635,26 @@ function kill(w, t, events, n = 1) {
 function explode(w, m, events) {
   if (m.gone) return
   m.gone = true
-  w.blasts.push({ x: m.x, y: m.y, age: 0, r: BLAST_R })
-  puff(w, m.x, m.y, 34, true)
-  events.push({ type: 'boom', x: m.x, y: m.y })
-  for (const t of w.tanks) if (t.alive && Math.hypot(t.x - m.x, t.y - m.y) < BLAST_R + TANK_R * 0.4) kill(w, t, events)
-  for (const s of w.shells) if (Math.hypot(s.x - m.x, s.y - m.y) < BLAST_R) s.dead = true
-  for (let y = Math.floor(m.y - BLAST_R); y <= Math.floor(m.y + BLAST_R); y += 1) {
-    for (let x = Math.floor(m.x - BLAST_R); x <= Math.floor(m.x + BLAST_R); x += 1) {
-      if (cellAt(w.grid, x, y) === SOFT && Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < BLAST_R + 0.3) {
+  burst(w, m.x, m.y, BLAST_R, events)
+}
+// A blast, a mine's or where an artillery shell lands: every tank in reach
+// hit, the shells in it gone (not those still high in the air), crates
+// broken, and mines set off
+function burst(w, bx, by, r, events) {
+  w.blasts.push({ x: bx, y: by, age: 0, r })
+  puff(w, bx, by, 34, true)
+  events.push({ type: 'boom', x: bx, y: by, r })
+  for (const t of w.tanks) if (t.alive && Math.hypot(t.x - bx, t.y - by) < r + TANK_R * 0.4) kill(w, t, events)
+  for (const s of w.shells) if (!s.lob && Math.hypot(s.x - bx, s.y - by) < r) s.dead = true
+  for (let y = Math.floor(by - r); y <= Math.floor(by + r); y += 1) {
+    for (let x = Math.floor(bx - r); x <= Math.floor(bx + r); x += 1) {
+      if (cellAt(w.grid, x, y) === SOFT && Math.hypot(x + 0.5 - bx, y + 0.5 - by) < r + 0.3) {
         w.grid[y][x] = EMPTY
         puff(w, x + 0.5, y + 0.5, 8)
       }
     }
   }
-  for (const o of w.mines) if (!o.gone && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R) explode(w, o, events)
+  for (const o of w.mines) if (!o.gone && Math.hypot(o.x - bx, o.y - by) < r) explode(w, o, events)
 }
 
 // A shell's next stretch: on through open floor, or off a wall (which wall
@@ -643,10 +700,19 @@ export function traceShot(w, t, angle, bounces = t.kind.bounces, upTo = 46) {
 
 // --- the enemies' minds --------------------------------------------------
 
+// where you will be when an artillery shell lobbed now comes down (most of
+// the way there: you might yet turn)
+function leadFor(t, P) {
+  const d = Math.hypot(P.x - t.x, P.y - t.y)
+  const time = Math.max(0.6, d / t.kind.shellSpeed) * 0.7
+  return { x: P.x + P.vx * time, y: P.y + P.vy * time }
+}
+
 function chooseAim(w, t, P) {
   const k = t.kind
   if (!P || !P.alive) return t.turret + 0.8
   const direct = Math.atan2(P.y - t.y, P.x - t.x)
+  if (k.aim === 'lob') { const at = leadFor(t, P); return Math.atan2(at.y - t.y, at.x - t.x) }
   if (k.aim === 'lead') {
     const time = Math.hypot(P.x - t.x, P.y - t.y) / k.shellSpeed
     return Math.atan2(P.y + P.vy * time * 0.85 - t.y, P.x + P.vx * time * 0.85 - t.x)
@@ -670,6 +736,14 @@ function chooseAim(w, t, P) {
 function danger(w, t) {
   let ax = 0, ay = 0
   for (const s of w.shells) {
+    // (one coming down: away from where it lands, if near it)
+    if (s.lob) {
+      const d = Math.hypot(t.x - s.tx, t.y - s.ty)
+      if (d > LOB_R + 0.6 || d < 0.001) continue
+      if (!t.ai.seen.has(s.id)) t.ai.seen.set(s.id, t.kind.wise || Math.random() < Math.max(0.5, t.kind.dodge))
+      if (t.ai.seen.get(s.id)) { ax += ((t.x - s.tx) / d) * 1.5; ay += ((t.y - s.ty) / d) * 1.5 }
+      continue
+    }
     if (s.owner === t.id && s.age < 0.4) continue
     const px = t.x - s.x, py = t.y - s.y
     const vv = s.vx * s.vx + s.vy * s.vy
@@ -690,15 +764,23 @@ function danger(w, t) {
   return len > 0.01 ? { x: ax / len, y: ay / len } : null
 }
 
+// a wise enemy against your artillery: rushing in on you
+const rushing = (t, P) => !!(t.kind.wise && P?.alive && P.kind.lob)
+
 function pickGoal(w, t, P) {
   const k = t.kind, cx = Math.floor(t.x), cy = Math.floor(t.y)
+  const rush = rushing(t, P)
   const { dist, prev } = bfs(w.grid, cx, cy)
   const ok = []
   for (let y = 0; y < ROWS; y += 1) {
     for (let x = 0; x < COLS; x += 1) {
       if (dist[y][x] <= 0) continue
       if (w.mines.some((m) => Math.hypot(m.x - x - 0.5, m.y - y - 0.5) < BLAST_R + 0.6)) continue
-      if (k.chase && P?.alive) {
+      if (rush) {
+        // (right up close, where a shell lobbed at it would catch you too)
+        const d = Math.hypot(P.x - x - 0.5, P.y - y - 0.5)
+        if (d < 0.9 || d > 2.2) continue
+      } else if (k.chase && P?.alive) {
         const d = Math.hypot(P.x - x - 0.5, P.y - y - 0.5)
         if (d < 2.5 || d > 5.5) continue
       } else if (dist[y][x] > (k.wander || 4)) continue
@@ -707,7 +789,9 @@ function pickGoal(w, t, P) {
   }
   t.ai.path = []
   if (!ok.length) return
-  let [x, y] = ok[Math.floor(Math.random() * ok.length)]
+  // (rushing: the nearest of them by the way there, not one at random, so it
+  // keeps to one way round)
+  let [x, y] = rush ? ok.reduce((a, b) => (dist[b[1]][b[0]] < dist[a[1]][a[0]] ? b : a)) : ok[Math.floor(Math.random() * ok.length)]
   const path = []
   while (x !== cx || y !== cy) { path.unshift({ x: x + 0.5, y: y + 0.5 }); [x, y] = prev[y][x] }
   t.ai.path = path
@@ -720,8 +804,17 @@ function think(w, t, P, dt, events) {
   if (ai.aim <= 0) { ai.aim = k.aim === 'bank' ? 0.3 : 0.12; ai.want = chooseAim(w, t, P) }
   const turn = wrap(ai.want - t.turret)
   t.turret += Math.sign(turn) * Math.min(Math.abs(turn), k.turn * dt)
+  // (artillery: lobbed at where you will be when it comes down, walls or
+  // no walls, once you are in its reach and it is turned your way)
+  if (k.lob) {
+    if (P?.alive && t.cool <= 0 && hasShell(w, t) && Math.abs(turn) < 0.12) {
+      const at = leadFor(t, P)
+      if (Math.hypot(at.x - t.x, at.y - t.y) <= k.range + 0.5) fire(w, t, t.turret, events, { x: at.x + randn() * k.jitter, y: at.y + randn() * k.jitter })
+      else t.cool = 0.3
+    }
+  }
   // and fires when its shot would find you, and not one of its own
-  if (P?.alive && t.cool <= 0 && !t.hot && shellsOf(w, t) < k.maxShells) {
+  else if (P?.alive && t.cool <= 0 && !t.hot && shellsOf(w, t) < k.maxShells) {
     const hit = traceShot(w, t, t.turret).tank
     if (hit === P) fire(w, t, t.turret + randn() * k.jitter, events)
     else t.cool = 0.1
@@ -744,12 +837,14 @@ function think(w, t, P, dt, events) {
     if (Math.hypot(t.x - ai.was.x, t.y - ai.was.y) < 0.1) ai.path = []
     ai.stuck = 0; ai.was = { x: t.x, y: t.y }
   }
-  if (!ai.path.length || ai.think <= 0) { ai.think = rand(2, 5); pickGoal(w, t, P) }
+  const rush = rushing(t, P)
+  if (!ai.path.length || ai.think <= 0) { ai.think = rush ? rand(0.6, 1.2) : rand(2, 5); pickGoal(w, t, P) }
   const to = ai.path[0]
   if (!to) { t.vx = 0; t.vy = 0; return }
   const dx = to.x - t.x, dy = to.y - t.y, d = Math.hypot(dx, dy)
   if (d < 0.18) { ai.path.shift(); return }
-  t.vx = (dx / d) * k.speed; t.vy = (dy / d) * k.speed
+  const sp = k.speed * (rush ? 1.4 : 1)
+  t.vx = (dx / d) * sp; t.vy = (dy / d) * sp
 }
 
 // --- a step of the game ----------------------------------------------------
@@ -820,7 +915,7 @@ export function step(w, dt, input) {
     T.vx = len > 0.05 ? (m.x / len) * sp : 0
     T.vy = len > 0.05 ? (m.y / len) * sp : 0
     if (said.aim) T.turret = Math.atan2(said.aim.y - T.y, said.aim.x - T.x)
-    if (said.fire && T.cool <= 0 && !T.hot && shellsOf(w, T) < T.kind.maxShells) fire(w, T, T.turret, events)
+    if (said.fire && T.cool <= 0 && !T.hot && hasShell(w, T)) fire(w, T, T.turret, events, said.aim)
     if (said.mine && minesOf(w, T) < T.kind.mines) layMine(w, T, events)
   }
   for (const t of w.tanks) if (t.alive && !t.player) think(w, t, P, dt, events)
@@ -866,6 +961,14 @@ export function step(w, dt, input) {
   for (const s of w.shells) {
     if (s.dead) continue
     s.age += dt
+    // (one lobbed: on over everything, rising and falling, to burst where it
+    // comes down)
+    if (s.lob) {
+      const p = Math.min(1, s.age / s.dur)
+      s.x = s.x0 + (s.tx - s.x0) * p; s.y = s.y0 + (s.ty - s.y0) * p; s.z = 4 * s.h * p * (1 - p)
+      if (p >= 1) { s.dead = true; burst(w, s.tx, s.ty, LOB_R, events) }
+      continue
+    }
     const speed = Math.hypot(s.vx, s.vy)
     const n = Math.max(1, Math.ceil((speed * dt) / 0.05)), h = dt / n
     for (let k = 0; k < n && !s.dead; k += 1) {
@@ -890,7 +993,7 @@ export function step(w, dt, input) {
     if (a.dead) continue
     for (let j = i + 1; j < w.shells.length; j += 1) {
       const b = w.shells[j]
-      if (b.dead) continue
+      if (b.dead || a.lob || b.lob) continue
       // (each loses one of what it can take, `tough`, a missile of the
       // rocket tank's two, and goes on if it has any left; the same two not
       // counted again as they pass through each other)
@@ -1097,7 +1200,9 @@ export function newVersus(rows, brought = ['glass', 'glass'], mode = '1v1') {
     const face = Math.atan2(ROWS / 2 - p.y, COLS / 2 - p.x)
     // (facing the middle: straight across for the two ends of one against one)
     const body = mode === 'ffa' ? face : p.x < COLS / 2 ? 0 : Math.PI
-    const hp = M.hp?.[side] || 1
+    // (the hits it takes: the one alone's three, two against one, or its own,
+    // the minigun's two, whichever is more)
+    const hp = Math.max(M.hp?.[side] || 1, kinds[side].hp || 1)
     return {
       id: side + 1, side, team: M.teams[side], si: side, type: 'player', kind: kinds[side], player: true,
       x: p.x, y: p.y, vx: 0, vy: 0, body, turret: body, alive: true, hp, maxHp: hp,
