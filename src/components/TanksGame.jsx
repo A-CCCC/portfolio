@@ -698,8 +698,7 @@ export default function TanksGame() {
       if (uprightRef.current) [x, y] = [-y, x]
       // aimed by the thumb (an angle) or the mouse (a point)
       const P = R.playerOf(G.world)
-      // (artillery's shells come down on the floor: aimed at the floor under the pointer)
-      let aim = I.pointer && !touchNow ? toWorld(I.pointer, P?.kind.lob ? 0 : BARREL_Z) : null
+      let aim = I.pointer && !touchNow ? toWorld(I.pointer, BARREL_Z) : null
       if (I.aimAngle != null && P) {
         // (artillery: as far as the thumb pushed, out of its range; tapped,
         // as far as the nearest tank)
@@ -1274,25 +1273,20 @@ export default function TanksGame() {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 0.025
       ctx.stroke()
     }
-    // Where an artillery shell will come down, on the floor: a ring as wide
-    // as its burst, filling in as it falls (red for anyone else's, so you
-    // can get out of the way; faint in your own colour for yours)
+    // Where anyone else's artillery shell will burst, on the floor: a red
+    // ring as wide as its blast, filling in and closing on it as the shell
+    // gets there (yours shown by your crosshair)
     const drawLandings = (w) => {
       plane(0)
       const P = R.playerOf(w)
       for (const s of w.shells) {
-        if (!s.lob) continue
+        if (!s.lob || (P && s.owner === P.id)) continue
         const p = s.p ?? Math.min(1, s.age / s.dur)
-        const mine = P && s.owner === P.id
-        const hue = mine ? pal.resolve(s.hue) : '#ff3b2f'
         const pulse = 0.75 + 0.25 * Math.sin(performance.now() / (p > 0.7 ? 60 : 120))
-        ctx.fillStyle = rgba(hue, (mine ? 0.08 : 0.12 + 0.2 * p) * pulse)
+        ctx.fillStyle = rgba('#ff3b2f', (0.12 + 0.2 * p) * pulse)
         ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.fill()
-        ctx.strokeStyle = rgba(hue, (mine ? 0.35 : 0.75) * pulse); ctx.lineWidth = 0.05
-        ctx.setLineDash(mine ? [0.12, 0.1] : [])
+        ctx.strokeStyle = rgba('#ff3b2f', 0.75 * pulse); ctx.lineWidth = 0.05
         ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
-        ctx.setLineDash([])
-        // (and closing in to it as it comes down)
         ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R * (1 - p) + 0.08, 0, Math.PI * 2); ctx.stroke()
       }
     }
@@ -1388,36 +1382,14 @@ export default function TanksGame() {
         return
       }
       if (!I.pointer || touchNow) return
-      // artillery: the arc its shell will take, from the end of its barrel
-      // over whatever is in the way to where it comes down (the floor under
-      // the pointer, no further than its range), and the ring of its burst there
-      if (P.kind.lob) {
-        const at = toWorld(I.pointer, 0)
-        const far = Math.max(1.4, Math.min(P.kind.range, Math.hypot(at.x - P.x, at.y - P.y)))
-        const c = Math.cos(P.turret), s = Math.sin(P.turret)
-        const tx = Math.max(0.3, Math.min(R.COLS - 0.3, P.x + c * far)), ty = Math.max(0.3, Math.min(R.ROWS - 0.3, P.y + s * far))
-        const x0 = P.x + c * 0.55, y0 = P.y + s * 0.55, h = 0.9 + Math.hypot(tx - x0, ty - y0) * 0.16
-        for (let i = 1; i < 16; i += 1) {
-          const p = i / 16
-          plane(SHELL_Z + 4 * h * p * (1 - p))
-          ctx.fillStyle = rgba(pal.text, 0.18 + 0.3 * (1 - Math.abs(p - 0.5)))
-          ctx.beginPath(); ctx.arc(x0 + (tx - x0) * p, y0 + (ty - y0) * p, 0.05, 0, Math.PI * 2); ctx.fill()
-        }
-        plane(0)
-        ctx.strokeStyle = rgba(pal.text, 0.6); ctx.lineWidth = 0.05
-        ctx.setLineDash([0.14, 0.1])
-        ctx.beginPath(); ctx.arc(tx, ty, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
-        ctx.setLineDash([])
-        ctx.beginPath(); ctx.moveTo(tx - 0.22, ty); ctx.lineTo(tx + 0.22, ty); ctx.moveTo(tx, ty - 0.22); ctx.lineTo(tx, ty + 0.22); ctx.stroke()
-        return
-      }
       // the crosshair goes only so far from the tank, however far off the
       // pointer is: on the line towards it, at most AIM_REACH squares out
       // (and never past the arena's edge)
       let to = toWorld(I.pointer, SHELL_Z)
       const mouse = to
       const m = 0.35, dx = to.x - P.x, dy = to.y - P.y
-      let k = Math.min(1, AIM_REACH / (Math.hypot(dx, dy) || 1))
+      // (artillery: no further than its shells go)
+      let k = Math.min(1, Math.min(AIM_REACH, P.kind.range || AIM_REACH) / (Math.hypot(dx, dy) || 1))
       if (dx > 0) k = Math.min(k, (R.COLS - m - P.x) / dx)
       if (dx < 0) k = Math.min(k, (m - P.x) / dx)
       if (dy > 0) k = Math.min(k, (R.ROWS - m - P.y) / dy)
@@ -1437,6 +1409,12 @@ export default function TanksGame() {
       ctx.beginPath(); ctx.arc(to.x, to.y, 0.22, 0, Math.PI * 2); ctx.stroke()
       ctx.beginPath(); ctx.moveTo(to.x - 0.34, to.y); ctx.lineTo(to.x - 0.12, to.y); ctx.moveTo(to.x + 0.12, to.y); ctx.lineTo(to.x + 0.34, to.y)
       ctx.moveTo(to.x, to.y - 0.34); ctx.lineTo(to.x, to.y - 0.12); ctx.moveTo(to.x, to.y + 0.12); ctx.lineTo(to.x, to.y + 0.34); ctx.stroke()
+      // (artillery: the reach of its burst there, round the crosshair)
+      if (P.kind.lob) {
+        ctx.strokeStyle = rgba(pal.text, 0.4); ctx.setLineDash([0.14, 0.1])
+        ctx.beginPath(); ctx.arc(to.x, to.y, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
+        ctx.setLineDash([])
+      }
       // (the mouse itself hidden, held in the arena: a faint mark where it
       // is, only while it is pushed out past the arena's edge, where the
       // cursor would have left it; and not in full screen)
