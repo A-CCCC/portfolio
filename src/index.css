@@ -3887,6 +3887,16 @@ html.theme-snap .glass.nav-glass.theme-orb {
   .tanks-shop-item svg { width: 40px; height: 40px; }
   .tanks-shop-item .pool-button { grid-column: 2; justify-self: start; }
 }
+/* the lobby of seats online (TanksGame.jsx), in the shop's card: its sides
+   side by side, each seat a row */
+.tanks-lobby-card { width: min(640px, 100%); }
+.tanks-lobby-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.tanks-lobby-side { display: flex; flex-direction: column; gap: 6px; }
+.tanks-lobby-side > small { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.tanks-lobby-seat { grid-template-columns: 36px 1fr auto; }
+.tanks-lobby-empty { width: 30px; height: 30px; margin: 3px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--text) 30%, transparent); }
+.tanks-lobby-go { display: flex; justify-content: center; margin-top: 12px; }
+.tanks-lobby-go .pool-button:disabled { opacity: 0.55; cursor: default; }
 /* (the dev server's round picker, as narrow as its label; its list as wide as it needs) */
 .tanks-round-pick { width: 118px; }
 .tanks-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; }

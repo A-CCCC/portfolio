@@ -8,8 +8,8 @@ export default defineConfig({
     entrypoint: "./src/index.js",
     compatibilityDate: "2026-12-01",
     domains: ["www.acsolutiondesigns.com"],
-    // Glass Tanks one against one (src/tanks.js): the lobby, and a room for
-    // each match
+    // Glass Tanks online (src/tanks.js): the queue and the lobbies, and a
+    // room for each match
     exports: {
       TanksLobby: exports.durableObject({ storage: "sqlite" }),
       TanksRoom: exports.durableObject({ storage: "sqlite" }),

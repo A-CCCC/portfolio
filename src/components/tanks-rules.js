@@ -43,10 +43,18 @@ export const TYPES = {
   d: { name: 'Dart', hue: 'var(--hue-2)', speed: 1.5, shellSpeed: 9, bounces: 0, maxShells: 1, cooldown: 1.7, turn: 2.4, aim: 'lead', jitter: 0.02, dodge: 0.6, wander: 5 },
   e: { name: 'Sapper', hue: 'var(--hue-4)', speed: 2.0, shellSpeed: 4.8, bounces: 1, maxShells: 1, cooldown: 2.2, turn: 2, aim: 'direct', jitter: 0.06, dodge: 0.5, wander: 6, mines: 3 },
   f: { name: 'Hunter', hue: '#e0484f', speed: 2.3, shellSpeed: 6.4, bounces: 1, maxShells: 2, cooldown: 0.7, turn: 3.4, aim: 'bank', jitter: 0.04, dodge: 0.85, chase: true },
+  // the dart grown up: a launcher in army green, a pod of six rockets lying
+  // along its turret, two rows of three, that looses all six in a quick salvo (`salvo`, one each
+  // `cooldown`), missiles that stop at the first wall, and then has to load
+  // them all again (`reload`, s); in the rounds made up after the boss
+  // (its missiles the rocket tank's own, `shellHue` their colour where it
+  // is not the tank's)
+  h: { name: 'Launcher', hue: '#2f5d3a', shellHue: 'var(--hue-2)', speed: 1.7, shellSpeed: 8.5, bounces: 0, maxShells: 6, cooldown: 0.13, salvo: 6, reload: 2.6,
+    spread: 0.045, turn: 3, aim: 'lead', jitter: 0.03, dodge: 0.75, wander: 5 },
   // the final boss (BOSS, after the rounds made by hand): a minigun of its
   // own, in matte black, that takes six hits (`hp`) and sprays while it can
   // see you, until its barrels overheat and it has to stop and cool
-  g: { name: 'Minigun', hue: '#26282c', matte: true, boss: true, hp: 6, speed: 1.1, shellSpeed: 6, bounces: 0, maxShells: 10, cooldown: 0.2,
+  g: { name: 'Minigun', hue: '#26282c', matte: true, boss: true, hp: 6, speed: 1.1, shellSpeed: 6, bounces: 0, maxShells: Infinity, cooldown: 0.2,
     auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4 },
 }
 
@@ -65,8 +73,8 @@ export const GARAGE = {
   glass: { ...TYPES.player, name: 'Glass', price: 0, alt: 'var(--hue-3)',
     blurb: 'Five shells that bounce once, and two mines. Where everyone starts.' },
   rocket: { name: 'Rocket', hue: TYPES.d.hue, alt: 'var(--hue-6)', price: 25,
-    speed: 2.4, shellSpeed: 8.5, bounces: 0, maxShells: 3, cooldown: 0.25, mines: 2,
-    blurb: 'Missiles at nearly twice a shell\'s speed, three at a time. They do not bounce.' },
+    speed: 2.4, shellSpeed: 8.5, bounces: 0, maxShells: 3, cooldown: 0.25, mines: 2, bossHit: 2, tough: 2,
+    blurb: 'Missiles at nearly twice a shell\'s speed, three at a time. They do not bounce, but each takes two shells to stop it, and hurts the boss twice as much as a shell.' },
   banker: { name: 'Banker', hue: TYPES.c.hue, alt: 'var(--hue-3)', price: 40,
     speed: 2.2, shellSpeed: 5.5, bounces: 2, maxShells: 4, cooldown: 0.12, mines: 2,
     blurb: 'Shells that come off the walls twice, for shots round corners. Slower to drive.' },
@@ -82,11 +90,12 @@ export const GARAGE = {
   // (and only for sale once the boss, a minigun of its own, has been beaten:
   // `afterBoss`)
   minigun: { name: 'Minigun', hue: '#26282c', alt: '#6a7079', matte: true, price: 120, afterBoss: true,
-    speed: 1.5, shellSpeed: 6, bounces: 0, maxShells: 10, cooldown: 0.2, mines: 0, auto: true, spread: 0.04,
-    // (held down, hot in about three seconds, fifteen shots or so; then two
-    // seconds cooling before it can fire again)
+    speed: 1.5, shellSpeed: 6, bounces: 0, maxShells: Infinity, cooldown: 0.2, mines: 0, auto: true, spread: 0.04, hp: 2,
+    // (no count of shells out, as the others have: held down, hot in about
+    // three seconds, fifteen shots or so; then two seconds cooling before it
+    // can fire again)
     heat: 0.12, cool: 0.28, coolHot: 0.5,
-    blurb: 'The strongest there is. Hold to fire: ten shells out at once, a little scattered. They do not bounce, it is the slowest tank to drive, and it carries no mines.' },
+    blurb: 'The strongest there is. Hold to fire: no limit on shells, only on heat, its barrels overheating after about three seconds and cooling for two. Its shells scatter a little and do not bounce. Armoured: it takes two hits to stop it. It is the slowest tank to drive, and it carries no mines.' },
 }
 export const garageKind = (id) => GARAGE[id] || GARAGE.glass
 
@@ -403,7 +412,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 export function makeLayout(round) {
   const past = round - LEVELS.length
   const extra = Math.min(3, 1 + Math.floor((past - 1) / 3))
-  const pool = ['b', 'c', 'd', 'e', 'f', 'a', 'c', 'd', 'e', 'f']
+  const pool = ['b', 'c', 'd', 'e', 'f', 'h', 'a', 'c', 'd', 'e', 'f', 'h']
   const reach = Math.min(pool.length, 6 + Math.floor(past / 2))
   const pick = () => pool[Math.floor(Math.random() * reach)]
   for (let tries = 0; tries < 40; tries += 1) {
@@ -502,7 +511,7 @@ export function newRound(rows, down = new Set(), yours = 'glass') {
     tanks.push({
       id: id++, si, type: s.type, kind: player ? garageKind(yours) : TYPES[s.type], player,
       x: s.x, y: s.y, vx: 0, vy: 0, body: face, turret: face, alive: true,
-      cool: player ? 0 : rand(1, 2.2), travel: 0, mark: 0, hp: (player ? 1 : TYPES[s.type].hp) || 1,
+      cool: player ? 0 : rand(1, 2.2), travel: 0, mark: 0, hp: (player ? garageKind(yours).hp : TYPES[s.type].hp) || 1,
       ai: { goal: null, path: [], think: rand(0, 1), aim: 0, want: face, mineT: rand(3, 6), seen: new Map(), stuck: 0, was: { x: s.x, y: s.y } },
     })
   })
@@ -512,11 +521,24 @@ export function newRound(rows, down = new Set(), yours = 'glass') {
 const shellsOf = (w, t) => w.shells.filter((s) => s.owner === t.id).length
 const minesOf = (w, t) => w.mines.filter((m) => m.owner === t.id).length
 
+// (the launcher's tubes across its turret, in the order it fires them: the
+// top row of three and then the bottom, the outside ones first in each;
+// TanksGame.jsx draws them where these are)
+const POD_TUBES = [-0.12, 0.12, 0, -0.12, 0.12, 0]
+
 function fire(w, t, angle, events) {
+  // (from the tube whose turn it is, to one side of the turret)
+  const side = t.kind.salvo ? POD_TUBES[(t.kind.salvo - (t.salvoLeft || t.kind.salvo)) % POD_TUBES.length] : 0
+  const tc = Math.cos(t.turret), ts = Math.sin(t.turret)
   if (t.kind.spread) angle += (Math.random() * 2 - 1) * t.kind.spread
   const c = Math.cos(angle), s = Math.sin(angle)
-  const x = t.x + c * 0.5, y = t.y + s * 0.5
+  const x = t.x + c * 0.5 - ts * side, y = t.y + s * 0.5 + tc * side
   t.cool = t.kind.cooldown
+  // (a salvo: the last of it fired, all of them loaded again before the next)
+  if (t.kind.salvo) {
+    t.salvoLeft = (t.salvoLeft || t.kind.salvo) - 1
+    if (t.salvoLeft === 0) t.cool = t.kind.reload
+  }
   events.push({ type: 'fire', tank: t })
   if (t.kind.heat) {
     t.heat = (t.heat || 0) + t.kind.heat
@@ -524,7 +546,7 @@ function fire(w, t, angle, events) {
   }
   // (the barrel's end inside a wall: the shell bursts there)
   if (stopsShell(w.grid, Math.floor(x), Math.floor(y))) { puff(w, t.x + c * 0.4, t.y + s * 0.4, 6); return }
-  w.shells.push({ id: w.next++, x, y, vx: c * t.kind.shellSpeed, vy: s * t.kind.shellSpeed, left: t.kind.bounces, owner: t.id, hue: t.kind.hue, age: 0, fast: t.kind.shellSpeed > 7 })
+  w.shells.push({ id: w.next++, x, y, vx: c * t.kind.shellSpeed, vy: s * t.kind.shellSpeed, left: t.kind.bounces, owner: t.id, hue: t.kind.shellHue || t.kind.hue, age: 0, fast: t.kind.shellSpeed > 7, bossHit: t.kind.bossHit || 1, tough: t.kind.tough || 1 })
 }
 
 function layMine(w, t, events) {
@@ -539,12 +561,12 @@ export function puff(w, x, y, n, hot = false) {
   }
 }
 
-function kill(w, t, events) {
+function kill(w, t, events, n = 1) {
   if (!t.alive) return
-  // (a tank that takes more than one hit, the boss: one fewer left, and a
-  // flash and a shower of sparks)
-  if (t.hp > 1) {
-    t.hp -= 1
+  // (a tank that takes more than one hit, the boss or your minigun: one
+  // fewer left, or `n` for a heavier hit, and a flash and a shower of sparks)
+  if (t.hp > n) {
+    t.hp -= n
     t.hurtAt = w.t
     puff(w, t.x, t.y, 12, true)
     events.push({ type: 'hurt', tank: t })
@@ -854,7 +876,7 @@ export function step(w, dt, input) {
       }
       for (const t of w.tanks) {
         if (!t.alive || (t.id === s.owner && s.age < 0.12)) continue
-        if (Math.hypot(t.x - s.x, t.y - s.y) < TANK_R + SHELL_R) { s.dead = true; kill(w, t, events); break }
+        if (Math.hypot(t.x - s.x, t.y - s.y) < TANK_R + SHELL_R) { s.dead = true; kill(w, t, events, t.kind.boss ? s.bossHit || 1 : 1); break }
       }
       for (const m of w.mines) {
         if (!m.gone && !s.dead && Math.hypot(m.x - s.x, m.y - s.y) < 0.3) { s.dead = true; explode(w, m, events) }
@@ -869,7 +891,15 @@ export function step(w, dt, input) {
     for (let j = i + 1; j < w.shells.length; j += 1) {
       const b = w.shells[j]
       if (b.dead) continue
-      if (Math.hypot(a.x - b.x, a.y - b.y) < SHELL_R * 2.4) { a.dead = true; b.dead = true; puff(w, (a.x + b.x) / 2, (a.y + b.y) / 2, 8); events.push({ type: 'clink', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) }
+      // (each loses one of what it can take, `tough`, a missile of the
+      // rocket tank's two, and goes on if it has any left; the same two not
+      // counted again as they pass through each other)
+      if (a.met === b.id || b.met === a.id) continue
+      if (Math.hypot(a.x - b.x, a.y - b.y) < SHELL_R * 2.4) {
+        for (const [s, o] of [[a, b], [b, a]]) { s.tough = (s.tough || 1) - 1; s.met = o.id; if (s.tough <= 0) s.dead = true }
+        puff(w, (a.x + b.x) / 2, (a.y + b.y) / 2, 8); events.push({ type: 'clink', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+        if (a.dead) break
+      }
     }
   }
   w.shells = w.shells.filter((s) => !s.dead)
@@ -924,12 +954,30 @@ export const mineFuse = MINE_FUSE
 // match.
 
 export const WIN_AT = 5
-// each side's tank (from the shop) as it is painted in a match: the one on
-// the right in its other colour if the two bring the same tank
-export const sidesOf = (tanks) => tanks.map((id, side) => {
-  const k = garageKind(id)
-  return side === 1 && garageKind(tanks[0]) === k ? { ...k, hue: k.alt } : k
-})
+// The ways to play online: one against one; two against one, the two on the
+// left and the one on the right taking three hits to stop (`hp`, by seat);
+// and every one for themselves, two to four of them. `teams` says whose side
+// each seat is on (a round goes to the side with a tank still standing);
+// `seats` how many there are, `least` how few a match can start with.
+export const MODES = {
+  '1v1': { name: '1 v 1', seats: 2, least: 2, teams: [0, 1] },
+  '2v1': { name: '2 v 1', seats: 3, least: 3, teams: [0, 0, 1], hp: [1, 1, 3] },
+  ffa: { name: 'Free-for-all', seats: 4, least: 2, teams: [0, 1, 2, 3] },
+}
+export const modeOf = (id) => MODES[id] || MODES['1v1']
+// each player's tank (from the shop) as it is painted in a match: one that
+// would look the same as another's before it in its other colour, or failing
+// that in another of the site's
+const SPARE_HUES = ['var(--hue-5)', 'var(--hue-6)', 'var(--hue-4)', 'var(--hue-2)', 'var(--hue-3)', 'var(--hue-1)']
+export const sidesOf = (tanks) => {
+  const used = []
+  return tanks.map((id) => {
+    const k = garageKind(id)
+    const hue = [k.hue, k.alt, ...SPARE_HUES].find((h) => h && !used.includes(h)) || k.hue
+    used.push(hue)
+    return hue === k.hue ? k : { ...k, hue }
+  })
+}
 
 // The arenas, each drawn as its left half: the right half is the left
 // turned end to end, so neither side is ever better placed. 'P' where the
@@ -1014,29 +1062,66 @@ const HALVES = [
 ]
 export const VERSUS = HALVES.map((half) => half.map((row) => row + [...row].reverse().join('').replace('P', 'Q')))
 
-// A round of versus: the arena, and the two tanks, ids 1 (left) and 2
-// (right), each the tank its player brought from the shop
-export function newVersus(rows, brought = ['glass', 'glass']) {
+// A round of versus: the arena, and a tank for each seat, ids 1 up, each
+// the tank its player brought from the shop. One against one, at 'P' and 'Q';
+// two against one, the two above and below 'P' and the one at 'Q'; every one
+// for themselves, out towards the corners (the first two opposite each
+// other), each on the nearest open square to where it would be
+export function newVersus(rows, brought = ['glass', 'glass'], mode = '1v1') {
+  const M = modeOf(mode)
   const kinds = sidesOf(brought)
   const grid = []
-  const at = []
+  let P = null, Q = null
   rows.forEach((row, y) => {
     grid.push([...row].map((ch, x) => {
       if (ch === '#') return WALL
       if (ch === '+') return SOFT
       if (ch === 'o') return HOLE
-      if (ch === 'P') at[0] = { x: x + 0.5, y: y + 0.5 }
-      if (ch === 'Q') at[1] = { x: x + 0.5, y: y + 0.5 }
+      if (ch === 'P') P = { x, y }
+      if (ch === 'Q') Q = { x, y }
       return EMPTY
     }))
   })
-  const tanks = at.map((p, side) => ({
-    id: side + 1, side, si: side, type: 'player', kind: kinds[side], player: true,
-    x: p.x, y: p.y, vx: 0, vy: 0, body: side ? Math.PI : 0, turret: side ? Math.PI : 0, alive: true,
-    cool: 0, travel: 0, mark: 0,
-  }))
+  const want = mode === '2v1'
+    ? [{ x: P.x, y: P.y - 3 }, { x: P.x, y: P.y + 3 }, Q]
+    : mode === 'ffa'
+      ? [{ x: 1, y: 1 }, { x: COLS - 2, y: ROWS - 2 }, { x: COLS - 2, y: 1 }, { x: 1, y: ROWS - 2 }]
+      : [P, Q]
+  const taken = new Set()
+  const spots = brought.map((_, seat) => {
+    const s = openNear(grid, want[seat], taken)
+    taken.add(s.y * COLS + s.x)
+    return { x: s.x + 0.5, y: s.y + 0.5 }
+  })
+  const tanks = spots.map((p, side) => {
+    const face = Math.atan2(ROWS / 2 - p.y, COLS / 2 - p.x)
+    // (facing the middle: straight across for the two ends of one against one)
+    const body = mode === 'ffa' ? face : p.x < COLS / 2 ? 0 : Math.PI
+    const hp = M.hp?.[side] || 1
+    return {
+      id: side + 1, side, team: M.teams[side], si: side, type: 'player', kind: kinds[side], player: true,
+      x: p.x, y: p.y, vx: 0, vy: 0, body, turret: body, alive: true, hp, maxHp: hp,
+      cool: 0, travel: 0, mark: 0,
+    }
+  })
   return { grid, tanks, shells: [], mines: [], blasts: [], marks: [], scorch: [], bits: [], smoke: [], t: 0, next: 1, down: new Set() }
 }
+// the open square nearest one (and not one of `taken`), with open floor round it
+function openNear(grid, at, taken) {
+  const ok = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[y][x] === EMPTY
+  const roomy = (x, y) => ok(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => ok(x + dx, y + dy)).length >= 3
+  let best = null, bestD = Infinity
+  for (let y = 0; y < ROWS; y += 1) {
+    for (let x = 0; x < COLS; x += 1) {
+      if (!roomy(x, y) || taken.has(y * COLS + x)) continue
+      const d = Math.hypot(x - at.x, y - at.y)
+      if (d < bestD) { best = { x, y }; bestD = d }
+    }
+  }
+  return best || at
+}
+// the sides (`team`s) with a tank still standing
+export const sidesStanding = (w) => [...new Set(w.tanks.filter((t) => t.alive).map((t) => t.team ?? t.side))]
 
 // a blast where a tank was hit or a mine went off, as the rules leave it (for
 // a screen that only hears of it)

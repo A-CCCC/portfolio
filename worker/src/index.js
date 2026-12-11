@@ -9,9 +9,10 @@
 // the site changes, so a push to the repository shows up here as it does on
 // GitHub, within GitHub's ten minutes of caching.
 //
-// And one thing of its own: Glass Tanks played one against one, by two people
-// at their own computers, under /api/tanks/ (tanks.js): a lobby where they
-// wait to be paired, and a room for each match.
+// And one thing of its own: Glass Tanks played online, by people at their
+// own computers, under /api/tanks/ (tanks.js): a queue where two wait to be
+// paired, lobbies of seats for two against one and every one for themselves,
+// and a room for each match.
 
 import { TanksLobby, TanksRoom } from './tanks.js'
 import { PAGES, REDIRECTS, robots, sitemap, headFor } from './pages.js'
@@ -29,12 +30,20 @@ const REWRITTEN = /^(text\/html|text\/css|text\/javascript|application\/javascri
 // a page, as against a file: no extension on the last part of the path
 const isPage = (pathname) => !/\.[a-z0-9]+$/i.test(pathname)
 
-// /api/tanks/queue, the lobby; /api/tanks/room/<its name>?side=0|1, a match
+// /api/tanks/queue, the queue for one against one; /api/tanks/seats?mode=2v1|ffa,
+// the lobby of seats for two against one or every one for themselves (each
+// its own); /api/tanks/room/<its name>?side=…, a match
 const ROOM = /^\/api\/tanks\/room\/([0-9a-f-]{36})$/
 function tanks(request, url, ctx) {
   if (url.pathname === '/api/tanks/queue') {
     const lobby = ctx.exports.TanksLobby
     return lobby.get(lobby.idFromName('lobby')).fetch(request)
+  }
+  if (url.pathname === '/api/tanks/seats') {
+    const mode = url.searchParams.get('mode')
+    if (mode !== '2v1' && mode !== 'ffa') return new Response('Which lobby?', { status: 400 })
+    const lobby = ctx.exports.TanksLobby
+    return lobby.get(lobby.idFromName(`seats-${mode}`)).fetch(request)
   }
   const room = ROOM.exec(url.pathname)
   if (room) {

@@ -14,9 +14,12 @@
 // more every fifth round. Twelve arenas are made by hand (tanks-rules.js), and
 // after them they come round again, turned about, with new enemies in them.
 //
-// Two can also play one against one, each at their own computer: queued on
-// the server (worker/src/tanks.js), which pairs them, runs the match on these
-// same rules and sends each screen what happens, first to five rounds. And
+// People can also play each other, each at their own computer: one against
+// one, queued on the server (worker/src/tanks.js), which pairs them; or two
+// against one (the one taking three hits), or every one for themselves (two
+// to four), from a lobby of seats where each picks their place. The server
+// runs the match on these same rules and sends each screen what happens,
+// first to five rounds. And
 // a shop: the coins a game earns buy tanks built after the enemies (the
 // rocket tank's missiles, the banker's two bounces, the sapper's mines, the
 // hunter), to drive in the rounds or bring to a match.
@@ -39,6 +42,9 @@ const S = 40                          // px a square, before the screen's own sc
 // blocks stand BLOCK_H squares high, and a wall of them BORDER thick goes
 // round the arena.
 const TILT_C = 0.8
+// how high off the floor the barrels are, and the shells fly (in squares):
+// the aim taken at that height, so a shell passes under the pointer
+const BARREL_Z = 0.38
 const TILT_S = 0.6
 const BLOCK_H = 0.8
 const BORDER = 0.6
@@ -69,11 +75,20 @@ const writeStore = (key, v) => { try { localStorage.setItem(key, JSON.stringify(
 // a tank's numbers, for its place in the shop
 const statsOf = (k) => [
   `Speed ${k.speed.toFixed(1)}`,
-  `${k.maxShells} ${k.shellSpeed > 7 ? 'missiles' : 'shells'}`,
+  k.maxShells === Infinity ? 'unlimited shells' : `${k.maxShells} ${k.shellSpeed > 7 ? 'missiles' : 'shells'}`,
   k.bounces === 0 ? 'no bounce' : k.bounces === 1 ? '1 bounce' : `${k.bounces} bounces`,
   k.mines === 0 ? 'no mines' : `${k.mines} ${k.mines === 1 ? 'mine' : 'mines'}`,
   ...(k.auto ? ['holds fire'] : []),
+  ...(k.tough > 1 ? [`missiles take ${k.tough} hits`] : []),
+  ...(k.hp > 1 ? [`takes ${k.hp} hits`] : []),
+  ...(k.bossHit > 1 ? [`${k.bossHit}× on the boss`] : []),
 ].join('  ·  ')
+// who is in a seat online, as the player in `me` sees them
+const seatLabel = (mode, side, me) => (side === me
+  ? 'You'
+  : mode === '2v1'
+    ? (R.MODES['2v1'].teams[side] === R.MODES['2v1'].teams[me] ? 'Teammate' : 'Them')
+    : mode === 'ffa' ? `Player ${side + 1}` : 'Them')
 // One against one: the server that pairs players and runs the match
 // (worker/src/tanks.js), on the site's own domain wherever the page is served
 // from (VITE_TANKS_SERVER to try a local one, ws://localhost:8799)
@@ -235,6 +250,7 @@ export default function TanksGame() {
   const [hud, setHud] = useState({
     phase: 'ready', round: 1, lives: LIVES, left: 1, kinds: [], extra: false, kills: 0,
     mode: 'solo', vphase: 'off', score: [0, 0], side: 0, winner: null, want: [false, false], brought: ['glass', 'glass'], vround: 0,
+    vmode: '1v1', team: 0, lobby: null, leftSide: null,
   })
   // the shop: coins, the tanks bought, and the one driven
   const [coins, setCoins] = useState(() => (UNLIMITED ? Infinity : Number(readStore(COINS_KEY, 0)) || 0))
@@ -355,13 +371,14 @@ export default function TanksGame() {
       phase: G.phase, round: G.round, lives: G.lives, extra: G.extra, kills: G.kills, unlocked: !!G.unlocked,
       left: R.enemiesLeft(G.world), kinds: kinds(),
       mode: G.mode, vphase: V.phase, score: [...V.score], side: V.side, winner: V.winner, want: [...V.want], brought: [...V.brought], vround: V.round,
+      vmode: V.mode, team: V.team, lobby: V.lobby, leftSide: V.leftSide,
     })
     const begin = (round, fresh) => {
       G.round = round
       if (fresh) G.rows = R.arenaFor(round)
       // (the round again after you were hit: a boss you had hurt gets back
       // only half of what it had lost, rounded your way)
-      const hurt = fresh ? [] : G.world.tanks.filter((t) => t.kind.hp > 1 && t.alive && t.hp < t.kind.hp)
+      const hurt = fresh ? [] : G.world.tanks.filter((t) => !t.player && t.kind.hp > 1 && t.alive && t.hp < t.kind.hp)
       G.world = R.newRound(G.rows, fresh ? new Set() : G.world.down, chosenRef.current)
       for (const was of hurt) {
         const t = G.world.tanks.find((n) => n.si === was.si)
@@ -397,11 +414,16 @@ export default function TanksGame() {
     // is sent back to it.
     const V = {
       ws: null, phase: 'off', side: 0, round: 0, score: [0, 0], winner: null, want: [false, false],
+      // (the way to play, how many there are, and your side: two against one,
+      // the two on the left are one side)
+      mode: '1v1', n: 2, team: 0, lobby: null, leftSide: null,
       brought: ['glass', 'glass'], states: [], aim: null, sentAt: 0, fire: false, mine: false,
       // your own tank, driven here as you press (as in a round alone), and
       // where it was a moment ago, to check against the server's word for it
       me: null, hist: [], fix: { x: 0, y: 0 }, rtt: 100, pongs: 0, pingAt: 0, sentMove: '',
     }
+    // who is in a seat, as you see them
+    const seatName = (side) => seatLabel(V.mode, side, V.side)
     const shut = () => {
       const ws = V.ws
       V.ws = null
@@ -416,7 +438,7 @@ export default function TanksGame() {
     G.queue = () => {
       shut()
       if (soundOn.current) sfx.wake()
-      Object.assign(V, { phase: 'queue', round: 0, score: [0, 0], winner: null, want: [false, false], states: [] })
+      Object.assign(V, { phase: 'queue', mode: '1v1', round: 0, score: [0, 0], winner: null, want: [false, false], states: [], lobby: null, leftSide: null })
       G.mode = 'versus'; G.phase = 'vs'
       unlock(); show()
       const ws = new WebSocket(`${SERVER}/api/tanks/queue`)
@@ -427,10 +449,34 @@ export default function TanksGame() {
       }
       ws.onclose = lost(ws); ws.onerror = lost(ws)
     }
-    const join = (room, side) => {
+    // two against one, or every one for themselves: the lobby of seats, who
+    // is sat where, and a seat taken (with the tank you drive), given up, or
+    // (every one for themselves, two or more sat down) the match started
+    G.lobby = (mode) => {
+      shut()
+      if (soundOn.current) sfx.wake()
+      Object.assign(V, { phase: 'lobby', mode, round: 0, score: [0, 0], winner: null, want: [], states: [], lobby: null, leftSide: null })
+      G.mode = 'versus'; G.phase = 'vs'
+      unlock(); show()
+      const ws = new WebSocket(`${SERVER}/api/tanks/seats?mode=${mode}`)
+      V.ws = ws
+      ws.onmessage = (m) => {
+        const d = JSON.parse(m.data)
+        if (d.type === 'lobby') { V.lobby = { seats: d.seats, people: d.people }; show() }
+        else if (d.type === 'matched') { shut(); join(d.room, d.side, d.mode, d.n) }
+      }
+      ws.onclose = lost(ws); ws.onerror = lost(ws)
+    }
+    const say = (o) => { if (V.phase === 'lobby' && V.ws?.readyState === 1) V.ws.send(JSON.stringify(o)) }
+    G.sit = (seat) => say({ t: 'sit', seat, tank: chosenRef.current })
+    G.stand = () => say({ t: 'stand' })
+    G.startNow = () => say({ t: 'start' })
+    const join = (room, side, mode = '1v1', n = 2) => {
       V.side = side; V.phase = 'joining'; V.states = []
+      V.mode = mode; V.n = n; V.team = R.modeOf(mode).teams[side]
+      V.score = Array(mode === 'ffa' ? n : 2).fill(0); V.want = Array(n).fill(false)
       show()
-      const ws = new WebSocket(`${SERVER}/api/tanks/room/${room}?side=${side}&tank=${encodeURIComponent(chosenRef.current)}`)
+      const ws = new WebSocket(`${SERVER}/api/tanks/room/${room}?side=${side}&mode=${mode}&n=${n}&tank=${encodeURIComponent(chosenRef.current)}`)
       V.ws = ws
       ws.onmessage = (m) => heard(JSON.parse(m.data))
       ws.onclose = lost(ws); ws.onerror = lost(ws)
@@ -446,8 +492,8 @@ export default function TanksGame() {
     G.rematch = () => { if (V.ws?.readyState === 1) V.ws.send(JSON.stringify({ t: 'rematch' })) }
     const heard = (d) => {
       // (the other never came into the room: back in the queue for someone else)
-      if (d.type === 'no-show') { G.queue(); return }
-      if (d.type === 'left') { shut(); V.phase = 'left'; G.phase = 'vs'; unlock(); show(); return }
+      if (d.type === 'no-show') { if (V.mode === '1v1') G.queue(); else G.lobby(V.mode); return }
+      if (d.type === 'left') { shut(); V.phase = 'left'; V.leftSide = d.side ?? null; G.phase = 'vs'; unlock(); show(); return }
       if (d.type === 'rematch') { V.want = d.want; show(); return }
       if (d.type === 'pong') {
         const rtt = performance.now() - d.c
@@ -459,7 +505,7 @@ export default function TanksGame() {
       if (d.round !== V.round || !G.world.versus) {
         V.round = d.round
         V.brought = d.brought
-        G.world = R.newVersus(R.VERSUS[d.arena], d.brought)
+        G.world = R.newVersus(R.VERSUS[d.arena], d.brought, d.mode || '1v1')
         G.world.versus = true
         for (const t of G.world.tanks) t.player = t.side === V.side
         V.states = []
@@ -481,6 +527,7 @@ export default function TanksGame() {
         else if (e.e === 'clink') { play('clink'); R.puff(w, e.x, e.y, 8) }
         else if (e.e === 'mine') play('mine')
         else if (e.e === 'overheat' || e.e === 'cooled') play(e.e)
+        else if (e.e === 'hurt') { play('hurt'); if (t) { t.hurtAt = w.t; R.puff(w, t.x, t.y, 12, true) } }
         else if (e.e === 'boom') { play('boom'); R.blastAt(w, e.x, e.y, R.BLAST_R) }
         else if (e.e === 'kill') { play('boom'); if (t) { t.alive = false; R.blastAt(w, e.x, e.y, 1.1, t.kind.hue) } }
       }
@@ -504,9 +551,9 @@ export default function TanksGame() {
       if (d.rematch) V.want = d.rematch
       G.phase = d.phase === 'play' ? 'play' : d.phase === 'intro' ? 'intro' : 'vs'
       if (d.phase === 'point' && was.winner === null && d.winner !== null) {
-        if (d.winner === V.side) { play('win'); earn(EARN.round) } else if (d.winner >= 0) play('lose')
+        if (d.winner === V.team) { play('win'); earn(EARN.round) } else if (d.winner >= 0) play('lose')
       }
-      if (d.phase === 'over' && was.phase !== 'over') { unlock(); if (d.winner === V.side) earn(EARN.match) }
+      if (d.phase === 'over' && was.phase !== 'over') { unlock(); if (d.winner === V.team) earn(EARN.match) }
       if (was.phase !== V.phase || was.winner !== V.winner || was.score !== V.score.join()) show()
     }
     const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
@@ -545,6 +592,8 @@ export default function TanksGame() {
         t.alive = !!nq?.[5]
         // (the minigun's barrels: how hot, and whether overheated)
         t.heat = nq?.[6] || 0; t.hot = !!nq?.[7]
+        // (and the hits it has left: the one alone, two against one)
+        t.hp = nq?.[8] ?? 1
         let x = p[1] + (q[1] - p[1]) * k, y = p[2] + (q[2] - p[2]) * k
         const yours = t.side === V.side
         // yours driven here while a round is on (and stood still as it ends,
@@ -584,7 +633,7 @@ export default function TanksGame() {
         const q = B.d.shells.find((r) => r[0] === p[0])
         if (!q && b) return null
         const r = q || p, kd = kindOf(p[5])
-        return { id: p[0], x: p[1] + (r[1] - p[1]) * k, y: p[2] + (r[2] - p[2]) * k, vx: r[3], vy: r[4], owner: p[5], hue: kd.hue, fast: kd.shellSpeed > 7 }
+        return { id: p[0], x: p[1] + (r[1] - p[1]) * k, y: p[2] + (r[2] - p[2]) * k, vx: r[3], vy: r[4], owner: p[5], hue: kd.shellHue || kd.hue, fast: kd.shellSpeed > 7 }
       }).filter(Boolean)
       const since = (now - B.at) / 1000
       w.mines = B.d.mines.map((m) => ({ id: m[0], x: m[1], y: m[2], age: m[3] + since, owner: m[4], hue: kindOf(m[4]).hue }))
@@ -620,10 +669,12 @@ export default function TanksGame() {
       }
     }
     // the floor under a point on the screen
-    const toWorld = (p) => {
+    // (where a point of the screen is in the arena, at height z: on the
+    // floor, or as high as the barrels)
+    const toWorld = (p, z = 0) => {
       const r = canvas.getBoundingClientRect(), v = view()
       const X = ((p.x - r.left) / r.width) * (v.w / S), Y = ((p.y - r.top) / r.height) * (v.h / S)
-      return fromView(X - BORDER, (Y - TOP) / TILT_C)
+      return fromView(X - BORDER, (Y - TOP + z * TILT_S) / TILT_C)
     }
     const readInput = () => {
       const I = input.current, k = I.keys
@@ -633,7 +684,7 @@ export default function TanksGame() {
       // (up the screen is along the arena, stood on end)
       if (uprightRef.current) [x, y] = [-y, x]
       // aimed by the thumb (an angle) or the mouse (a point)
-      let aim = I.pointer && !touchNow ? toWorld(I.pointer) : null
+      let aim = I.pointer && !touchNow ? toWorld(I.pointer, BARREL_Z) : null
       const P = R.playerOf(G.world)
       if (I.aimAngle != null && P) aim = { x: P.x + Math.cos(I.aimAngle) * 4, y: P.y + Math.sin(I.aimAngle) * 4 }
       // (a tank that fires as long as it is held: the button down, or the
@@ -905,7 +956,7 @@ export default function TanksGame() {
           g.addColorStop(0, `rgba(255, 140, 60, ${0.5 * warm})`); g.addColorStop(1, 'rgba(255, 140, 60, 0)')
           ctx.fillStyle = g; ctx.fillRect(0, -0.42, 0.84, 0.84)
         }
-      } else {
+      } else if (!t.kind.salvo) {
         ctx.fillStyle = shade(hue, -0.4)
         ctx.beginPath(); ctx.roundRect(0, -0.07, 0.58, 0.14, 0.04); ctx.fill()
         ctx.fillStyle = shade(hue, -0.55)
@@ -921,6 +972,87 @@ export default function TanksGame() {
       if (t.player) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 0.065, 0, Math.PI * 2); ctx.fill() }
       // (the boss: a red eye where yours has the white dot)
       if (t.kind.boss) { ctx.fillStyle = '#ff3b2f'; ctx.shadowColor = '#ff3b2f'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(0, 0, 0.06, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0 }
+      // (the launcher's: in place of a barrel, a box of tubes raised on the
+      // turret, its back low and its front tipped up, held on two arms; six
+      // round mouths in its front face, two rows of three, the nose of each
+      // rocket still loaded showing in its mouth, the tubes filling again one
+      // by one as it reloads)
+      if (t.kind.salvo) {
+        const n = t.kind.salvo
+        const loaded = t.salvoLeft === 0 ? Math.floor(Math.max(0, Math.min(1, 1 - t.cool / t.kind.reload)) * n) : (t.salvoLeft ?? n)
+        const nose = pal.resolve(t.kind.shellHue || t.kind.hue)
+        const c = Math.cos(t.turret), s = Math.sin(t.turret)
+        // a point by the turret (forward, across, up) to the canvas
+        const pt = (x, y, z) => {
+          const q = toView(t.x + (c * x - s * y) * big, t.y + (s * x + c * y) * big)
+          return proj(q.x, q.y, z * big)
+        }
+        // whether a face turned that way (by the turret) is seen from above
+        // and in front
+        const seen = (x, y, z) => {
+          const wy = s * x + c * y, vy = uprightRef.current ? -(c * x - s * y) : wy
+          return vy * TILT_S + z * TILT_C > 0.001
+        }
+        // the box: its back bottom edge, its length up the slope, its depth and its width
+        const TIP = 0.52, L = 0.56, D = 0.22, W = 0.42, X0 = -0.3, Z0 = 0.44
+        const ax = Math.cos(TIP), az = Math.sin(TIP)
+        const corner = (a, d, y) => pt(X0 + a * ax - d * az, y, Z0 + a * az + d * ax)
+        const quad = (ps) => { ctx.beginPath(); ps.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath() }
+        flat()
+        // the two arms it is raised on
+        ctx.strokeStyle = shade(hue, -0.6); ctx.lineWidth = 0.06 * big; ctx.lineCap = 'round'
+        for (const y of [-0.13, 0.13]) {
+          const a = pt(0, y, 0.41), b = corner(L * 0.62, 0, y)
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+        }
+        const h = W / 2
+        const faces = [
+          { n: [-az, 0, ax], tone: 0.1 * gloss, ps: [[0, D, -h], [L, D, -h], [L, D, h], [0, D, h]], top: true },
+          { n: [az, 0, -ax], tone: -0.55, ps: [[0, 0, -h], [L, 0, -h], [L, 0, h], [0, 0, h]] },
+          { n: [-ax, 0, -az], tone: -0.45, ps: [[0, 0, -h], [0, D, -h], [0, D, h], [0, 0, h]] },
+          { n: [0, 1, 0], tone: -0.32, ps: [[0, 0, h], [L, 0, h], [L, D, h], [0, D, h]] },
+          { n: [0, -1, 0], tone: -0.32, ps: [[0, 0, -h], [L, 0, -h], [L, D, -h], [0, D, -h]] },
+          { n: [ax, 0, az], tone: -0.22, ps: [[L, 0, -h], [L, 0, h], [L, D, h], [L, D, -h]], mouth: true },
+        ]
+        for (const f of faces) {
+          if (!seen(...f.n)) continue
+          ctx.fillStyle = shade(hue, f.tone)
+          quad(f.ps.map(([a, d, y]) => corner(a, d, y))); ctx.fill()
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(f.top ? 0.4 : 0.14) * gloss})`; ctx.lineWidth = 0.02 * big
+          ctx.stroke()
+          if (f.top) {
+            // (two bands across its top)
+            ctx.strokeStyle = shade(hue, -0.3); ctx.lineWidth = 0.035 * big
+            for (const a of [L * 0.22, L * 0.7]) {
+              const p0 = corner(a, D, -h), p1 = corner(a, D, h)
+              ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+            }
+          }
+          if (f.mouth) {
+            // its front face, drawn in its own squares (across it, and up it)
+            const o = corner(L, 0, -h), u = corner(L, 0, h), v = corner(L, D, -h)
+            ctx.save()
+            ctx.transform(u.x - o.x, u.y - o.y, v.x - o.x, v.y - o.y, o.x, o.y)
+            // the tubes in the order they fire: the top row, then the bottom,
+            // the outside ones first in each (as POD_TUBES has them, tanks-rules.js)
+            const tubes = [[0.75, -0.12], [0.75, 0.12], [0.75, 0], [0.27, -0.12], [0.27, 0.12], [0.27, 0]]
+            tubes.forEach(([row, y], i) => {
+              const cu = (y + h) / W
+              ctx.fillStyle = shade(hue, -0.5)
+              ctx.beginPath(); ctx.ellipse(cu, row, 0.058 / W, 0.058 / D, 0, 0, Math.PI * 2); ctx.fill()
+              ctx.fillStyle = '#0b0c0e'
+              ctx.beginPath(); ctx.ellipse(cu, row, 0.046 / W, 0.046 / D, 0, 0, Math.PI * 2); ctx.fill()
+              if (i >= n - loaded) {
+                ctx.fillStyle = nose
+                ctx.beginPath(); ctx.ellipse(cu, row, 0.036 / W, 0.036 / D, 0, 0, Math.PI * 2); ctx.fill()
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)'
+                ctx.beginPath(); ctx.ellipse(cu - 0.012 / W, row + 0.012 / D, 0.012 / W, 0.012 / D, 0, 0, Math.PI * 2); ctx.fill()
+              }
+            })
+            ctx.restore()
+          }
+        }
+      }
       // (just hit, and still going: a white flash over it)
       if (t.hurtAt != null && G.world.t - t.hurtAt < 0.18) {
         ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * (1 - (G.world.t - t.hurtAt) / 0.18)})`
@@ -950,8 +1082,10 @@ export default function TanksGame() {
       const mines = w.mines.filter((m) => m.owner === P.id).length
       // (below the tank on the screen, however the arena is turned)
       const at = (sx, sy) => (uprightRef.current ? { x: P.x - sy, y: P.y + sx } : { x: P.x + sx, y: P.y + sy })
-      const n = P.kind.maxShells, gap = 0.21
-      for (let i = 0; i < n; i += 1) {
+      // (a minigun has no count of shells, only its heat: the bar in the
+      // pips' place, as long as five of them)
+      const n = P.kind.maxShells === Infinity ? 5 : P.kind.maxShells, gap = 0.21
+      for (let i = 0; i < n && !P.kind.heat; i += 1) {
         const q = at((i - (n - 1) / 2) * gap, 0.72)
         const ready = i < n - out
         ctx.beginPath(); ctx.arc(q.x, q.y, 0.075, 0, Math.PI * 2)
@@ -959,11 +1093,11 @@ export default function TanksGame() {
         ctx.fill()
         if (ready) { ctx.strokeStyle = pal.dark ? rgba(pal.resolve(P.kind.hue), 0.9) : 'rgba(255, 255, 255, 0.9)'; ctx.lineWidth = 0.03; ctx.stroke() }
       }
-      // (a minigun's barrels: how hot, a bar under the pips, filling amber
-      // to red, and flashing once overheated)
+      // (a minigun's barrels: how hot, a bar where the pips would be,
+      // filling amber to red, and flashing once overheated)
       if (P.kind.heat) {
         const half = ((n - 1) / 2) * gap, heat = P.heat || 0
-        const a0 = at(-half, 0.92), a1 = at(half, 0.92), a2 = at(-half + 2 * half * heat, 0.92)
+        const a0 = at(-half, 0.72), a1 = at(half, 0.72), a2 = at(-half + 2 * half * heat, 0.72)
         ctx.lineCap = 'round'; ctx.lineWidth = 0.08
         ctx.strokeStyle = rgba(pal.text, 0.15)
         ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke()
@@ -971,6 +1105,17 @@ export default function TanksGame() {
           const on = !P.hot || Math.sin(performance.now() / 90) > -0.3
           ctx.strokeStyle = P.hot ? (on ? '#ff3b2f' : rgba('#ff3b2f', 0.35)) : mix([255, 196, 64], [255, 72, 40], heat)
           ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a2.x, a2.y); ctx.stroke()
+        }
+      }
+      // (a tank that takes more than one hit: a red bar for each it has
+      // left, under the rest)
+      if (P.kind.hp > 1) {
+        const seg = 0.2, gp = 0.05, half = (P.kind.hp * seg + (P.kind.hp - 1) * gp) / 2
+        ctx.lineCap = 'round'; ctx.lineWidth = 0.08
+        for (let i = 0; i < P.kind.hp; i += 1) {
+          const x0 = -half + i * (seg + gp) + 0.04, a0 = at(x0, 0.92), a1 = at(x0 + seg - 0.08, 0.92)
+          ctx.strokeStyle = i < (P.hp ?? 1) ? '#ff3b2f' : rgba(pal.text, 0.15)
+          ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke()
         }
       }
       for (let i = 0; i < P.kind.mines; i += 1) {
@@ -982,12 +1127,27 @@ export default function TanksGame() {
     }
     // The boss's hits left, over it on the screen: a segment for each, red
     // while it has them
+    // (and online, the one alone two against one the same; and over each
+    // other player's tank, two against one or every one for themselves, who
+    // they are)
     const drawBossBar = (w) => {
       for (const t of w.tanks) {
-        if (!t.alive || !t.kind.boss) continue
-        plane(0)
+        if (!t.alive) continue
         const at = (sx, sy) => (uprightRef.current ? { x: t.x - sy, y: t.y + sx } : { x: t.x + sx, y: t.y + sy })
-        const n = t.kind.hp, seg = 0.2, gap = 0.05, half = (n * seg + (n - 1) * gap) / 2
+        const bar = t.kind.boss || (w.versus && t.maxHp > 1)
+        if (w.versus && V.mode !== '1v1' && t.side !== V.side) {
+          const q = at(0, bar ? -1.42 : -1.1), v = toView(q.x, q.y), c = proj(v.x, v.y, 0)
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          ctx.font = '600 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+          ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = pal.dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)'
+          ctx.strokeText(seatName(t.side), c.x * S, c.y * S)
+          ctx.fillStyle = pal.resolve(t.kind.hue)
+          ctx.fillText(seatName(t.side), c.x * S, c.y * S)
+          ctx.lineJoin = 'miter'
+        }
+        if (!bar) continue
+        plane(0)
+        const n = t.maxHp > 1 ? t.maxHp : t.kind.hp, seg = 0.2, gap = 0.05, half = (n * seg + (n - 1) * gap) / 2
         ctx.lineCap = 'round'; ctx.lineWidth = 0.1
         for (let i = 0; i < n; i += 1) {
           const x0 = -half + i * (seg + gap) + 0.04, x1 = x0 + seg - 0.08
@@ -1021,7 +1181,7 @@ export default function TanksGame() {
       }
     }
     // A shell, flying at the height of the barrels, its shadow on the floor
-    const SHELL_Z = 0.38
+    const SHELL_Z = BARREL_Z
     const drawShell = (s) => {
       const a = Math.atan2(s.vy, s.vx)
       plane(0)
@@ -1112,7 +1272,8 @@ export default function TanksGame() {
       const I = input.current
       const P = R.playerOf(w)
       if (!P?.alive || G.phase !== 'play') return
-      plane(0)
+      // (drawn at the barrels' height, where the shells fly)
+      plane(SHELL_Z)
       // the aiming thumb: where the shot would go, off the walls and all
       if (I.aim?.aiming) {
         const path = R.traceShot(w, P, P.turret, P.kind.bounces, 30).path
@@ -1129,7 +1290,7 @@ export default function TanksGame() {
       // the crosshair goes only so far from the tank, however far off the
       // pointer is: on the line towards it, at most AIM_REACH squares out
       // (and never past the arena's edge)
-      let to = toWorld(I.pointer)
+      let to = toWorld(I.pointer, SHELL_Z)
       const mouse = to
       const m = 0.35, dx = to.x - P.x, dy = to.y - P.y
       let k = Math.min(1, AIM_REACH / (Math.hypot(dx, dy) || 1))
@@ -1431,31 +1592,49 @@ export default function TanksGame() {
     },
     paused: { big: 'Paused', small: `${tap} or press P to carry on` },
   }[hud.phase]
-  // one against one: the score as you see it, and each side's tank
+  // online: the score as you see it, and each player's tank
   const vs = hud.mode === 'versus'
-  const mine = hud.score[hud.side] ?? 0, theirs = hud.score[1 - hud.side] ?? 0
+  const M = R.modeOf(hud.vmode), ffa = hud.vmode === 'ffa', two = hud.vmode === '2v1'
+  const named = (side) => seatLabel(hud.vmode, side, hud.side)
+  // (by side: yours against theirs, or every one for themselves each player's)
+  const mine = hud.score[ffa ? hud.side : hud.team] ?? 0, theirs = hud.score[ffa ? -1 : 1 - hud.team] ?? 0
+  const scoreSaid = ffa ? hud.score.map((n, i) => `${named(i)} ${n}`).join('  ·  ') : `${mine} – ${theirs}`
   const sides = R.sidesOf(hud.brought)
-  const you = sides[hud.side], them = sides[1 - hud.side]
-  const won = hud.winner === hud.side
+  const won = hud.winner === hud.team
+  const others = hud.want.filter((w, i) => w && i !== hud.side).length
   const vsBanner = vs ? {
     queue: { big: 'Finding an opponent', small: 'Waiting for someone else to join the queue. Keep this tab open.' },
-    joining: { big: 'Opponent found!', small: 'Joining the match' },
+    joining: { big: ffa || two ? 'Match starting!' : 'Opponent found!', small: 'Joining the match' },
     intro: {
-      big: `Round ${hud.vround}`, small: `${mine} – ${theirs}  ·  first to ${R.WIN_AT} wins`,
-      kinds: [{ name: `You (${you.name})`, hue: you.hue, n: 1 }, { name: `Them (${them.name})`, hue: them.hue, n: 1 }],
+      big: `Round ${hud.vround}`, small: `${scoreSaid}  ·  first to ${R.WIN_AT} wins`,
+      kinds: sides.map((k, i) => ({ name: `${named(i)} (${k.name}${M.hp?.[i] > 1 ? `, ${M.hp[i]} hits` : ''})`, hue: k.hue, n: 1 })),
     },
     point: hud.winner === null ? null : {
-      big: won ? 'You took the round!' : hud.winner < 0 ? 'Both tanks hit' : 'They took the round',
-      small: `${mine} – ${theirs}${won ? `  ·  +${EARN.round} coins` : ''}`,
+      big: won
+        ? (two && hud.team === 0 ? 'Your side took the round!' : 'You took the round!')
+        : hud.winner < 0 ? (ffa ? 'No one left standing' : 'Every tank hit')
+          : ffa ? `${named(hud.winner)} took the round` : 'They took the round',
+      small: `${scoreSaid}${won ? `  ·  +${EARN.round} coins` : ''}`,
     },
     over: {
-      big: won ? 'You win!' : 'You lose',
-      small: `${mine} – ${theirs}${won ? `  ·  +${EARN.match} coins` : ''}. ${hud.want[hud.side] ? 'Waiting for them to say yes' : hud.want[1 - hud.side] ? 'They want a rematch!' : 'Rematch, or find someone new?'}`,
+      big: won ? (two && hud.team === 0 ? 'Your side wins!' : 'You win!') : ffa ? `${named(hud.winner)} wins` : 'You lose',
+      small: `${scoreSaid}${won ? `  ·  +${EARN.match} coins` : ''}. ${hud.want[hud.side]
+        ? (hud.want.length > 2 ? 'Waiting for everyone to say yes' : 'Waiting for them to say yes')
+        : others ? (hud.want.length > 2 ? `${others} of the others want a rematch!` : 'They want a rematch!') : `Rematch, or ${ffa || two ? 'back to the lobby' : 'find someone new'}?`}`,
     },
-    left: { big: 'Your opponent left', small: 'Find someone new, or go back to playing alone.' },
+    left: ffa || two
+      ? { big: `${hud.leftSide != null ? (named(hud.leftSide) === 'Them' ? 'They' : named(hud.leftSide)) : 'A player'} left`, small: 'Back to the lobby, or go back to playing alone.' }
+      : { big: 'Your opponent left', small: 'Find someone new, or go back to playing alone.' },
     error: { big: "Couldn't reach the game server", small: 'Check your connection, and try again.' },
   }[hud.vphase] : null
-  const shown = vs ? vsBanner : banner
+  // the lobby of seats: who is sat where, in its sides
+  const lobby = vs && hud.vphase === 'lobby' ? hud.lobby : null
+  const lobbyGroups = two
+    ? [{ title: 'Team of two', seats: [0, 1] }, { title: `On your own  ·  takes ${M.hp[2]} hits`, seats: [2] }]
+    : [{ title: 'Every one for themselves', seats: [0, 1, 2, 3] }]
+  const sat = lobby ? lobby.seats.filter(Boolean).length : 0
+  const sitting = lobby ? lobby.seats.some((x) => x?.you) : false
+  const shown = vs ? (hud.vphase === 'lobby' ? null : vsBanner) : banner
   const how = touch
     ? 'Left thumb drives. Right thumb aims, and fires when you let go (or tap to fire at the nearest tank).'
     : 'WASD or the arrow keys to drive, the mouse to aim, click to fire, space for a mine. Esc frees the mouse; F for full screen.'
@@ -1494,10 +1673,14 @@ export default function TanksGame() {
           display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px 12px',
           marginBottom: 8, fontSize: TYPE.small, color: 'var(--text-muted)', letterSpacing: '0.08em',
         }}>
-          <span>{vs ? 'GLASS TANKS  ·  1 V 1' : 'GLASS TANKS'}</span>
+          <span>{vs ? `GLASS TANKS  ·  ${M.name.toUpperCase()}` : 'GLASS TANKS'}</span>
           <span style={{ whiteSpace: 'nowrap' }}>
             {vs
-              ? `YOU ${mine} – ${theirs} THEM   ·   FIRST TO ${R.WIN_AT}`
+              ? hud.vphase === 'lobby'
+                ? `${lobby?.people ?? 0} IN THE LOBBY`
+                : ffa
+                  ? `${scoreSaid.toUpperCase()}   ·   FIRST TO ${R.WIN_AT}`
+                  : `${two && hud.team === 0 ? 'YOUR SIDE' : 'YOU'} ${mine} – ${theirs} THEM   ·   FIRST TO ${R.WIN_AT}`
               : `ROUND ${hud.round}   ·   LIVES ${Math.max(0, hud.lives)}   ·   ${hud.left} LEFT${best > 0 ? `   ·   BEST ${best}` : ''}`}
             {`   ·   ${coinsSaid(coins, 'coin').toUpperCase()}`}
           </span>
@@ -1530,6 +1713,52 @@ export default function TanksGame() {
                       <span key={k.name}><i style={{ background: k.hue }} />{k.n > 1 ? `${k.n} ` : ''}{k.name}{k.n > 1 ? 's' : ''}</span>
                     ))}
                   </span>
+                )}
+              </div>
+            </div>
+          )}
+          {vs && hud.vphase === 'lobby' && !shop && (
+            <div className="tanks-shop" role="dialog" aria-label={`${M.name} lobby`}>
+              <div className="tanks-shop-card tanks-lobby-card glass nav-glass">
+                <div className="tanks-shop-head">
+                  <strong>{M.name} lobby</strong>
+                  <span>{lobby ? `${lobby.people} here  ·  ${sat} of ${M.seats} seats taken` : 'Connecting…'}</span>
+                </div>
+                <p className="tanks-shop-how">
+                  {two
+                    ? 'Take a seat on a side. The match starts as soon as all three seats are taken. Shells and mines hit everyone, teammates too.'
+                    : 'Take a seat. The match starts when all four are taken, or when someone sat down presses Start with two or more in.'}
+                  {' '}You play with the tank you drive ({R.garageKind(chosen).name}).
+                </p>
+                <div className="tanks-lobby-sides">
+                  {lobbyGroups.map((g) => (
+                    <div key={g.title} className="tanks-lobby-side">
+                      <small>{g.title}</small>
+                      {g.seats.map((i) => {
+                        const seat = lobby?.seats[i]
+                        const k = seat && R.garageKind(seat.tank)
+                        return (
+                          <div key={i} className={`tanks-shop-item tanks-lobby-seat${seat?.you ? ' tanks-shop-chosen' : ''}`}>
+                            {k ? <TankIcon size={36} hue={k.hue} guns={k.auto ? 3 : 1} matte={k.matte} /> : <span className="tanks-lobby-empty" aria-hidden="true" />}
+                            <div className="tanks-shop-words">
+                              <strong>{seat ? (seat.you ? 'You' : 'Taken') : 'Empty seat'}</strong>
+                              <small>{k ? k.name : ffa ? `Player ${i + 1}` : two && i === 2 ? 'Alone' : `Teammate ${i + 1}`}</small>
+                            </div>
+                            {seat?.you
+                              ? <button type="button" className="pool-button" onClick={() => game.current?.stand()}>Stand up</button>
+                              : !seat && <button type="button" className="pool-button pool-button-go" disabled={!lobby} onClick={() => game.current?.sit(i)}>Sit here</button>}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+                {ffa && (
+                  <div className="tanks-lobby-go">
+                    <button type="button" className="pool-button pool-button-go" disabled={!sitting || sat < M.least} onClick={() => game.current?.startNow()}>
+                      Start{sat >= M.least ? ` with ${sat}` : ''}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1583,6 +1812,12 @@ export default function TanksGame() {
               <button type="button" className="pool-button pool-button-go" onClick={() => { setShop(false); game.current?.queue() }}>
                 1v1 online
               </button>
+              <button type="button" className="pool-button pool-button-go" onClick={() => { setShop(false); game.current?.lobby('2v1') }}>
+                2v1 online
+              </button>
+              <button type="button" className="pool-button pool-button-go" onClick={() => { setShop(false); game.current?.lobby('ffa') }}>
+                Free-for-all
+              </button>
               <button type="button" className={`pool-button${shop ? ' pool-button-on' : ''}`} aria-pressed={shop}
                 onClick={() => { if (!shop) game.current?.pause(true); setShop(!shop) }}>
                 Shop
@@ -1606,11 +1841,13 @@ export default function TanksGame() {
             </button>
           )}
           {vs && ['over', 'left', 'error'].includes(hud.vphase) && (
-            <button type="button" className="pool-button" onClick={() => game.current?.queue()}>New opponent</button>
+            <button type="button" className="pool-button" onClick={() => (hud.vmode === '1v1' ? game.current?.queue() : game.current?.lobby(hud.vmode))}>
+              {hud.vmode === '1v1' ? 'New opponent' : 'Back to the lobby'}
+            </button>
           )}
           {vs && (
             <button type="button" className="pool-button" onClick={() => game.current?.leave()}>
-              {hud.vphase === 'queue' || hud.vphase === 'joining' ? 'Cancel' : ['over', 'left', 'error'].includes(hud.vphase) ? 'Back to solo' : 'Leave match'}
+              {hud.vphase === 'queue' || hud.vphase === 'joining' ? 'Cancel' : hud.vphase === 'lobby' ? 'Leave the lobby' : ['over', 'left', 'error'].includes(hud.vphase) ? 'Back to solo' : 'Leave match'}
             </button>
           )}
           {touch && R.garageKind(chosen).mines > 0 && (
