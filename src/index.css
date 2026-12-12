@@ -4308,6 +4308,29 @@ circle.xmas-bulb { animation-name: xmas-twinkle; animation-iteration-count: infi
   backdrop-filter: none !important;
   box-shadow: inset 0 0 0 1px var(--xmas-box-edge), 0 12px 30px -12px var(--xmas-box-shade) !important;
 }
+/* and the small glass controls (the photos' arrows, the way back to the
+   top, the model's buttons and its hint, a video's play and pause) filled
+   with the same spruce, their glass rims kept: thin glass, they showed the
+   wallpaper's berry and gold through them, muddy brown blobs */
+:root[data-festive='christmas'] :is(.photo-arrow, .nav-top, .model-zoom button, .model-hint, .video-button) {
+  --lg-tint: color-mix(in srgb, var(--xmas-box) 90%, transparent);
+  /* (and only a faint white light on it: the candle-gold glint turned the
+     green olive, and the vivid glass's berry one turned it red) */
+  --lit-glint: rgba(255, 255, 255, 0.1);
+  --lit-band: rgba(255, 255, 255, 0.05);
+  --lit-cast: transparent;
+}
+/* the same for the thinner glass: the navbar's menus and the pill behind a
+   hovered link, the theme switch, and the games' cards over their boards —
+   the page's spruce at not quite half, they took the wallpaper's berry and
+   gold behind them for their own */
+:root[data-festive='christmas'] :is(.nav-menu, .nav-sheet, .glass.nav-glass, .nav-lit) {
+  --lg-fill: color-mix(in srgb, var(--xmas-box) 88%, transparent);
+  --lit-glint: rgba(255, 255, 255, 0.1);
+  --lit-band: rgba(255, 255, 255, 0.05);
+  --lit-cast: transparent;
+}
+:root[data-festive='christmas'] .nav-lit { --lg-tint: color-mix(in srgb, #2d5d4b 90%, transparent); }
 :root[data-festive='christmas'] .glass.about-panel::after,
 :root[data-festive='christmas'] .glass.text-panel::after,
 :root[data-festive='christmas'] .glass.shop-card:not(.panel-bright)::after,

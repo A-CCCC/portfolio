@@ -471,13 +471,13 @@ function ornament(pat, k, s, id, palette, covers) {
   return { defs: defs + `<g id='${id}h'>${thread}</g>`, under, over, cap: [cx, top + ch / 2] }
 }
 
-// WHERE SHAPES MEET, the snow gathers, as it does against a wall in a field:
-// where one shape's edge comes down onto the snowy top of a shape behind it,
-// a drift lies along the top against that edge, deepest at the edge — its
-// top meeting the edge nearly level — rounding over in a soft shoulder and
-// running out in a long smooth tail into the snow on the top. Never on a
-// top too steep for snow to lie on, and never where the edge is too low to
-// hold a drift back (there it would sit on the shape as a lump).
+// WHERE SHAPES MEET, the snow gathers as if slid down the nearer one: where
+// one shape's side comes down onto the snowy top of a shape behind it, a
+// pile lies at its foot, its top running on down the side from where the
+// snow still clings to it, hollowed as it comes off, and out in a long tail
+// into the snow on the top. Never on a top too steep for snow to lie on,
+// and never where the side is too low or rises too gently to have shed any
+// (there it would sit on the shape as a lump).
 //
 // Found by drawing each shape's silhouette into a canvas (in pattern units,
 // on a grid fixed to the pattern so every window onto it finds the same),
@@ -488,6 +488,9 @@ function ornament(pat, k, s, id, palette, covers) {
 const DRIFT_S = 0.5               // the canvas's pixels to a pattern unit
 const DRIFT_H = 7                 // the deepest a drift gets, in pattern units
 const DRIFT_STEEP = 0.55          // the steepest top snow drifts on (rise over run)
+const SLIDE_H = 11                // the highest up a side a pile reaches, in pattern units
+const SLIDE_STEEP = 1.2           // the steepest side snow clings to (rise over run)
+const SLIDE_BACK = 40             // how far back into a side to look, in the canvas's pixels
 let driftCanvas = null
 const driftCache = new Map()
 
@@ -621,38 +624,71 @@ function driftsIn(host, x, y, w, h) {
         const run = pts[pts.length - 1][0]
         // too steep at the wall for snow to lie
         if (Math.abs(top(1) - top(0)) > DRIFT_STEEP) continue
-        // the edge behind: how high it stands over the top, going back
-        // into it; the drift no deeper than it holds back
-        const rise = (k) => {
-          const c = i - s * k, base = top(-k)
+        // the nearer shape's side going back into it: in each column its
+        // outline and the farther shape's top under it (d is from the
+        // meeting out onto the open top, so back into the side is d < 0)
+        const side = []
+        for (let k = 0; k <= SLIDE_BACK; k += 1) {
+          const c = i - s * k
+          const base = topOf(mB, c, top(-k)) ?? top(-k)
           let r = Math.floor(base) - 1, n = 0
           while (inside(mF, c, r) && n < 60) { r -= 1; n += 1 }
-          return base - (r + 1)
+          if (n >= 60) break
+          const y = n ? topOf(mF, c, r + 1) ?? r + 1 : base
+          side.push({ d: -k, y, base, h: base - y })
         }
-        const back = Math.ceil(HP * 1.4)
-        const deep = Math.min(HP, rise(back) * 0.75, rise(back) - 1.5, run / 6)
-        if (deep < 1.2) continue
-        // where back into the edge the drift's end is out of sight
-        let end = 1
-        while (end < back && rise(end) < deep + 1.5) end += 1
-        // (its end out of sight in the edge, or no drift)
-        if (rise(end) < deep + 1.5) continue
-        const tail = Math.min(LP, run, deep * 8)
-        // the drift: level against the edge, a rounded shoulder, a long
-        // tail (eased at both ends: no corner where it starts or ends)
-        const up = []
-        const n = Math.max(8, Math.round((tail + end) / 1.5))
-        for (let q = 0; q <= n; q += 1) {
-          const d = -end - 0.5 + (q / n) * (tail + end + 0.5)
-          const t = Math.max(0, d) / tail
-          const e = 1 - t * t * (3 - 2 * t)
-          up.push([U(i + 0.5 + s * d), V(top(d) - deep * e)])
+        // where up the side the snow still clings (its slope no steeper than
+        // snow lies on) and stands high enough to have shed a pile, or as
+        // high as a pile reaches: there the pile leaves the side
+        const slopeAt = (k) => {
+          const near = side.slice(Math.max(0, k - 3), k + 4).map((p) => [p.d, p.y])
+          const f = near.length > 3 && fit2(near)
+          return f ? (f(-k + 0.5) - f(-k - 0.5)) : Infinity
         }
-        const down = up.map(([X], q) => {
-          const d = -end - 0.5 + (q / n) * (tail + end + 0.5)
-          return [X, V(top(d) + 0.15)]
-        }).reverse()
-        paths[F] += `M ${fmt(up[1])}${smooth(up)} L ${fmt(down[1])}${smooth(down)} Z `
+        const cap = Math.min(SLIDE_H * S, run / 3)
+        let k0 = -1
+        for (let k = 2; k < side.length - 1; k += 1) {
+          if (side[k].h >= cap || (side[k].h >= HP * 0.8 && slopeAt(k) <= SLIDE_STEEP)) { k0 = k; break }
+        }
+        // (the side too low to hold a pile back, or rising too gently from
+        // the top to stand as a side at all: there the two edges run on
+        // together, and the snow on them meets as it lies)
+        if (k0 < 0 || side[k0].h < Math.min(HP * 0.8, cap)) continue
+        const near = Math.ceil(HP * 1.4)
+        if (k0 > near && side[near].h < HP * 0.8) continue
+        // THE PILE: the snow that slid down the side, its top a curve from
+        // the side (along it, so it runs on from the snow there) down onto
+        // the open top (along that, so it runs out into the snow there):
+        // hollowed between, as snow lies in the foot of a slope. On a steep
+        // side it leaves the side at the height a pile reaches, found
+        // between the columns that height falls between
+        const a = side[k0 - 1], z = side[k0]
+        const h0 = Math.min(z.h, cap)
+        const f = z.h > a.h ? Math.max(0, Math.min(1, (h0 - a.h) / (z.h - a.h))) : 1
+        const P0 = [a.d - f, (a.base + (z.base - a.base) * f) - h0]
+        const m0 = Math.min(6, Math.max(0, z.h >= cap ? z.h - a.h : slopeAt(k0)))
+        const L = Math.min(run - 1, Math.max(h0 * 5, k0 * 2.5), LP * 1.6)
+        if (L < k0) continue
+        const P3 = [L, top(L) + 0.35]         // (sunk into the snow there: no step)
+        const m3 = top(L + 0.5) - top(L - 0.5)
+        // the tangents' meeting, the curve's control; where it falls outside
+        // the span, the curve's ends a third of the way along their tangents
+        let Q = null
+        if (m0 - m3 > 0.05) {
+          const qd = (P3[1] - P0[1] - m3 * P3[0] + m0 * P0[0]) / (m0 - m3)
+          if (qd > P0[0] && qd < P3[0]) Q = [qd, P0[1] + m0 * (qd - P0[0])]
+        }
+        const span = P3[0] - P0[0]
+        const C1 = Q ? [P0[0] + (Q[0] - P0[0]) * 0.7, P0[1] + (Q[1] - P0[1]) * 0.7] : [P0[0] + span / 3, P0[1] + m0 * span / 3]
+        const C2 = Q ? [P3[0] + (Q[0] - P3[0]) * 0.85, P3[1] + (Q[1] - P3[1]) * 0.85] : [P3[0] - span / 3, P3[1] - m3 * span / 3]
+        const at = (d, y) => [U(i + 0.5 + s * d), V(y)]
+        // the outline: the curve out, the open top back to the meeting, and
+        // back up inside the side (which covers it) to where it began, a
+        // column further in (filling the foot of a side that leans back)
+        let ring = `M ${fmt(at(...P0))} C ${fmt(at(...C1))}, ${fmt(at(...C2))}, ${fmt(at(...P3))}`
+        for (let d = Math.floor(L); d >= 0; d -= 2) ring += ` L ${fmt(at(d, top(d) + 0.15))}`
+        for (let k = 0; k <= k0; k += 1) ring += ` L ${fmt(at(-k - 1, Math.min(side[k].base + 0.15, Math.max(side[k].y + 1.2, P0[1] + 1))))}`
+        paths[F] += `${ring} Z `
       }
     }
   }
