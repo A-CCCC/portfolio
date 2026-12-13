@@ -70,7 +70,9 @@ const XMAS_RED = {
   shadows: ['#080102'], shadowA: 0.55,
   snow: ['#e4ebf2', 'rgba(14, 4, 6, 0.45)'],
 }
-const festive = () => typeof document !== 'undefined' && document.documentElement.dataset.festive === 'christmas'
+// (and while the season's wallpaper is drawn ahead, unseen: see rehearse)
+let rehearsing = false
+const festive = () => rehearsing || (typeof document !== 'undefined' && document.documentElement.dataset.festive === 'christmas')
 // the colours for a theme, as the season has them
 const paletteFor = (dark) => (festive() ? (dark ? XMAS_DARK : XMAS_LIGHT) : (dark ? DARK : LIGHT))
 
@@ -529,12 +531,20 @@ function driftsIn(host, x, y, w, h) {
   const S = DRIFT_S
   const HP = DRIFT_H * S, LP = DRIFT_H * 8 * S       // depth and tail, px
   const M = DRIFT_H * 10 + 4
-  // the canvas's window, on a grid fixed to the pattern
-  const X0 = Math.floor((x - M) / 2) * 2, Y0 = Math.floor((y - M) / 2) * 2
-  const RW = Math.ceil((x + w + M - X0) * S), RH = Math.ceil((y + h + M - Y0) * S)
-  const key = [PATTERNS.indexOf(pat), pat.shapes.length, X0, Y0, RW, RH, host.__unit, host.__fs,
+  // the canvas's window, on a grid fixed to the pattern (its top on a
+  // coarser one, so a window come a little way up or down starts at the
+  // same place)
+  const X0 = Math.floor((x - M) / 2) * 2, Y0 = Math.floor((y - M) / 40) * 40
+  const RW = Math.ceil((x + w + M - X0) * S), need = Math.ceil((y + h + M - Y0) * S)
+  // Kept by all but its height: one found for a longer window does for a
+  // shorter one. The season makes a page longer as it comes in (its lights,
+  // its town), so those found ahead (rehearse) reach a good way further
+  // down than the page did then, and are the ones used when it comes.
+  const key = [PATTERNS.indexOf(pat), pat.shapes.length, X0, Y0, RW, host.__unit, host.__fs,
     bands.map((b) => [b.y, b.h, b.w, b.c].map((v) => v.toFixed(2)).join(',')).join(';')].join('|')
-  if (driftCache.has(key)) return driftCache.get(key)
+  const had = driftCache.get(key)
+  if (had && had.RH >= need) return had.paths
+  const RH = rehearsing ? need + Math.ceil(200 * S) : need
   if (RW * RH > 4e6) return null
   driftCanvas = driftCanvas || document.createElement('canvas')
   driftCanvas.width = RW; driftCanvas.height = RH
@@ -693,7 +703,7 @@ function driftsIn(host, x, y, w, h) {
     }
   }
   if (driftCache.size > 24) driftCache.clear()
-  driftCache.set(key, paths)
+  driftCache.set(key, { RH, paths })
   return paths
 }
 
@@ -855,7 +865,22 @@ function ownBand(host) {
 // Drawn in pieces where the page holds the wallpaper still: the pattern
 // drawn once, for the rows the page shows, and laid down a piece at a time,
 // each piece set back by the scroll held still above it.
-function drawn(host, pals = [paletteFor(false), paletteFor(true)]) {
+// The last few drawings of the page's own, kept by everything they are drawn
+// from: the season's drawn ahead, unseen (rehearse), is the one put on when
+// it comes, rather than drawn then, in the frame the ornament bursts in
+const drawings = new Map()
+function drawn(host, pals) {
+  if (pals) return draw(host, pals)
+  const key = [PATTERNS.indexOf(host.__pattern), festive(), host.__unit, host.__fs, host.__x, host.__offY, host.offsetWidth, host.offsetHeight,
+    (host.__holds || []).map((h) => [h.top, h.bottom, h.h].map((v) => v.toFixed(1)).join(',')).join(';'),
+    bands.map((b) => [b.y, b.h, b.w, b.c].map((v) => v.toFixed(2)).join(',')).join(';')].join('|')
+  if (drawings.has(key)) return drawings.get(key)
+  const out = draw(host, [paletteFor(false), paletteFor(true)])
+  drawings.set(key, out)
+  if (drawings.size > 4) drawings.delete(drawings.keys().next().value)
+  return out
+}
+function draw(host, pals) {
   const u = host.__unit, Hs = host.offsetHeight * u
   const x = host.__x, pw = host.offsetWidth * u
   const holds = host.__holds || []
@@ -938,7 +963,11 @@ function lockStill(host) {
   box.style.setProperty('--hold-at', `0px ${(-host.__lockTop).toFixed(1)}px`)
   // held right to the end: the layer reaches on under the footer below the
   // page, which goes up over it, rather than letting go as the footer came
-  const past = foot ? Math.floor(foot.getBoundingClientRect().bottom - host.getBoundingClientRect().bottom) : 0
+  // (from the foot of what the layer hangs from: the home page's held part,
+  // where it has one, not the page — at Christmas the page reaches 44px past
+  // the held part, and the layer, falling that far short of the footer's
+  // foot, was carried up with the footer for the last of the page)
+  const past = foot ? Math.floor(foot.getBoundingClientRect().bottom - (zone || host).getBoundingClientRect().bottom) : 0
   box.style.setProperty('--lock-past', `${Math.max(0, past)}px`)
   if (!zone) holdBands(host, foot)
 }
@@ -1091,9 +1120,10 @@ export function wallRegion(host, x, y, w, h, wPx, hPx, dark) {
 // ThemeToggle.jsx): the first wallpaper drawn in its colours found them all
 // at once, a quarter of a second in the middle of the ornament's burst that
 // stood the show still. A shape at a time while the page is idle, or (now)
-// what is left of them all at once.
+// what is left of them all at once. And with them (drifts), the drifts
+// where the shapes meet: see rehearse.
 let warming = null
-export function warmSnow(now = false) {
+export function warmSnow(now = false, drifts = false) {
   if (typeof document === 'undefined' || chosen === null) return
   if (!warming) {
     const pat = PATTERNS[chosen]
@@ -1101,16 +1131,44 @@ export function warmSnow(now = false) {
   }
   const w = warming
   const one = () => { const [sh, k] = w.todo.shift(); lumpsFor(w.pat, k, sh.d) }
-  if (now) { while (w.todo.length) one(); return }
-  if (w.queued || !w.todo.length) return
+  if (drifts) w.drifts = true
+  if (now) { while (w.todo.length) one(); if (w.drifts) rehearse(); return }
   const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 10 }), 30))
+  if (w.queued) return
+  if (!w.todo.length) { if (w.drifts) idle(rehearse); return }
   const step = (dl) => {
     while (w.todo.length && dl.timeRemaining() > 2) one()
     if (w.todo.length) idle(step)
-    else w.queued = false
+    else { w.queued = false; if (w.drifts) idle(rehearse) }
   }
   w.queued = true
   idle(step)
+}
+// The drifts found ahead too: each page's wallpaper drawn in the season's
+// colours, unseen, as it would be put on now — the page itself, kept to be
+// put on (drawn), and the slivers laid under its held stretches
+// (smearUnder), thrown away once their drifts are found (driftsIn's cache). Found for the
+// first time as the season went on, they were most of a seventh of a second
+// in the frame the ornament bursts in, the show standing still with the
+// ornament at its brightest. Once for a page at a size: again only when it
+// has changed.
+function rehearse() {
+  if (typeof document === 'undefined' || festive()) return
+  rehearsing = true
+  try {
+    for (const host of document.querySelectorAll('.home-backdrop')) {
+      if (!host.__pattern || host.__unit === undefined || host.closest('.page-ghost')) continue
+      const size = `${host.offsetWidth}|${host.offsetHeight}|${host.__lockTop}|${(host.__holds || []).length}`
+      if (host.__rehearsed === size) continue
+      host.__rehearsed = size
+      drawn(host)
+      const S = screenHeight(), hr = host.getBoundingClientRect()
+      const sliver = (parent, y) => wallRegion(host, parent.getBoundingClientRect().left - hr.left, y, parent.offsetWidth, SLIVER, parent.offsetWidth, 1, false)
+      for (const h of host.__holds || []) sliver(h.panel.parentElement, h.top + S)
+      const zone = host.querySelector('.wall-lock-zone')
+      if (zone && host.__lockTop != null) sliver(zone, host.__lockTop + S)
+    }
+  } finally { rehearsing = false }
 }
 
 // A stretch of the wallpaper on its own, for a floor rather than a page (the

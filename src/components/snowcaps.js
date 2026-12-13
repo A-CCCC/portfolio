@@ -79,10 +79,14 @@ function drift(w, dark, open = false) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
-// What stands above el on the page (its words, pictures and boxes, as
-// rectangles, within 600px over its top), not counting what stays put as the
-// page scrolls (the menu, the theme switch) nor the season's own trimmings
-export function inTheWayAbove(el) {
+// Everything on the page measured once, and kept until the work in hand is
+// done (the end of the task): each box a cane is stood on looked for what
+// is above it, and each measured every word and picture on the page again
+// to find out — the most of the work of the season coming in, in the frame
+// its ornament bursts in. Each box now picks its own out of the one list.
+let seen = null
+function everything() {
+  if (seen) return seen
   const fixed = new Map()
   const pinned = (e) => {
     if (!e || e === document.body) return false
@@ -107,29 +111,44 @@ export function inTheWayAbove(el) {
     lifts.set(e, v)
     return v
   }
-  const top = el.getBoundingClientRect().top - rising(el)
-  const out = []
+  const items = []
   const see = (r, e) => {
+    if (!r.width || !r.height) return
     const dy = rising(e)
-    if (r.width && r.height && r.bottom - dy <= top + 1 && r.bottom - dy > top - 600) out.push(dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r)
+    items.push({ e, r: dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r })
   }
   const range = document.createRange()
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const p = n.parentElement
-    if (!n.textContent.trim() || !p || el.contains(p) || p.closest(OURS) || pinned(p)) continue
+    if (!n.textContent.trim() || !p || p.closest(OURS) || pinned(p)) continue
     range.selectNodeContents(n)
     for (const r of range.getClientRects()) see(r, p)
   }
   for (const e of document.querySelectorAll(`${BOXES}, img, video, canvas, button, input`)) {
-    if (e === el || el.contains(e) || e.closest(OURS) || pinned(e)) continue
+    if (e.closest(OURS) || pinned(e)) continue
     see(e.getBoundingClientRect(), e)
+  }
+  seen = { items, rising }
+  queueMicrotask(() => { seen = null })
+  return seen
+}
+
+// What stands above el on the page (its words, pictures and boxes, as
+// rectangles, within 600px over its top), not counting what stays put as the
+// page scrolls (the menu, the theme switch) nor the season's own trimmings
+export function inTheWayAbove(el) {
+  const { items, rising } = everything()
+  const top = el.getBoundingClientRect().top - rising(el)
+  const out = []
+  for (const { e, r } of items) {
+    if (el.contains(e)) continue
+    if (r.bottom <= top + 1 && r.bottom > top - 600) out.push(r)
   }
   return { top, rects: out }
 }
 // How far up from the top it is clear between x0 and x1 (on the page)
 export const roomIn = ({ top, rects }, x0, x1) => rects.reduce((room, r) => (r.right > x0 && r.left < x1 ? Math.min(room, top - r.bottom) : room), 1e9)
-const roomAbove = (el, x0, x1) => roomIn(inTheWayAbove(el), x0, x1)
 
 function cap(el, dark) {
   const s = getComputedStyle(el)
@@ -191,6 +210,11 @@ function canes(el) {
     ? [[side, 6, false, big + draw[1] * 0.3], [1 - side, -6, true, big + draw[2] * 0.3]]
     : [[near ? 0.28 + draw[1] * 0.1 : 0.62 + draw[1] * 0.1, (near ? -1 : 1) * (6 + draw[2] * 6), near, 0.95 + draw[3] * 0.5]]
   const box = el.getBoundingClientRect()
+  // what is above the box, looked for once: every word and picture on the
+  // page is measured to find it, and it was, for each place a cane was tried
+  // (five on the footer) — most of a frame as the season went on
+  let way = null
+  const roomAbove = (x0, x1) => roomIn(way || (way = inTheWayAbove(el)), x0, x1)
   for (const stand of stood) {
     const [, turn, flip] = stand
     let [at, , , size] = stand
@@ -209,7 +233,7 @@ function canes(el) {
       let best = null
       for (const a of tries) {
         const mid = box.left + inset + a * across, half = halfOf(size)
-        const z = Math.min(size, (roomAbove(el, mid - half - 12, mid + half + 12) - 10) / TALL)
+        const z = Math.min(size, (roomAbove(mid - half - 12, mid + half + 12) - 10) / TALL)
         if (!best || z > best[1] + 0.05) best = [a, z]
         if (z >= size) break
       }
@@ -220,7 +244,7 @@ function canes(el) {
       // where a picture sits close over a caption on a phone; shorter if it
       // must be, none if it would be too short)
       const mid = box.left + inset + at * across, half = halfOf(size)
-      size = Math.min(size, (roomAbove(el, mid - half - 6, mid + half + 6) - 6) / TALL)
+      size = Math.min(size, (roomAbove(mid - half - 6, mid + half + 6) - 6) / TALL)
       if (size < 0.85) continue
     }
     const high = Math.max(CANE_H, Math.ceil(TALL * size + 10))

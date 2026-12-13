@@ -86,7 +86,9 @@ export default function ThemeToggle() {
     const t = setTimeout(() => warmSnow(), 2500)
     return () => clearTimeout(t)
   }, [festive])
-  useEffect(() => { if (open && !festive) warmSnow() }, [open, festive])
+  // (and its drifts, which take longer, once it is likely to be put on: the
+  // menu open, or the question asked)
+  useEffect(() => { if (open && !festive) warmSnow(false, true) }, [open, festive])
   // Still on the page while it folds away, after `open` has gone false
   const [shown, setShown] = useState(false)
   // Whether a theme has been chosen here: the icon turns in for a choice,
@@ -101,6 +103,7 @@ export default function ThemeToggle() {
     const timer = setTimeout(() => setAsking(true), 2600)
     return () => clearTimeout(timer)
   }, [])
+  useEffect(() => { if (asking && !festive) warmSnow(false, true) }, [asking, festive])
   const answer = (yes) => {
     setAsking(false)
     try { localStorage.setItem(ASKED_KEY, '1') } catch { /* asked again next time */ }

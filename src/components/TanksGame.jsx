@@ -406,13 +406,13 @@ export default function TanksGame() {
       // (a match online goes on regardless: only the mouse is let go)
       if (G.mode === 'versus') { if (on) unlock(); return }
       if (on) unlock()
-      if (on && G.phase !== 'paused' && G.phase !== 'ready' && G.phase !== 'over') { G.was = G.phase; G.phase = 'paused'; show() }
+      if (on && G.phase !== 'paused' && G.phase !== 'ready' && G.phase !== 'over' && G.phase !== 'won') { G.was = G.phase; G.phase = 'paused'; show() }
       else if (!on && G.phase === 'paused') { G.phase = G.was; show() }
     }
 
     // (a tank chosen in the shop between games: on the arena at once)
     G.setTank = () => {
-      if (G.mode === 'solo' && (G.phase === 'ready' || G.phase === 'over')) G.world = R.newRound(G.rows, new Set(), chosenRef.current)
+      if (G.mode === 'solo' && (G.phase === 'ready' || G.phase === 'over' || G.phase === 'won')) G.world = R.newRound(G.rows, new Set(), chosenRef.current)
     }
 
     // --- one against one, online ---
@@ -1282,12 +1282,14 @@ export default function TanksGame() {
       for (const s of w.shells) {
         if (!s.lob || (P && s.owner === P.id)) continue
         const p = s.p ?? Math.min(1, s.age / s.dur)
+        // (as far as its burst will reach: an enemy's less far than yours)
+        const r = s.r ?? R.LOB_R
         const pulse = 0.75 + 0.25 * Math.sin(performance.now() / (p > 0.7 ? 60 : 120))
         ctx.fillStyle = rgba('#ff3b2f', (0.12 + 0.2 * p) * pulse)
-        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, r, 0, Math.PI * 2); ctx.fill()
         ctx.strokeStyle = rgba('#ff3b2f', 0.75 * pulse); ctx.lineWidth = 0.05
-        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R, 0, Math.PI * 2); ctx.stroke()
-        ctx.beginPath(); ctx.arc(s.tx, s.ty, R.LOB_R * (1 - p) + 0.08, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, r, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.arc(s.tx, s.ty, r * (1 - p) + 0.08, 0, Math.PI * 2); ctx.stroke()
       }
     }
     // A missile (the rocket tank's, and the dart's): a long white body with
@@ -1445,7 +1447,14 @@ export default function TanksGame() {
           items.push({ near: Math.max(a.y, b.y), draw: () => drawBlock(w, x, y, L) })
         }
       }
-      for (const t of w.tanks) if (t.alive) items.push({ near: toView(t.x, t.y).y + 0.45, draw: () => drawTank(t) })
+      // (a phantom faded as far as it has gone unseen: none of it, once
+      // gone, but its tracks, shells and mines)
+      for (const t of w.tanks) {
+        if (!t.alive) continue
+        const seen = R.seenOf(w, t)
+        if (seen < 0.01) continue
+        items.push({ near: toView(t.x, t.y).y + 0.45, draw: () => { ctx.globalAlpha = seen; drawTank(t); ctx.globalAlpha = 1 } })
+      }
       // (a shell lobbed high, in front of what it is over)
       for (const sh of w.shells) items.push({ near: toView(sh.x, sh.y).y + 0.1 + (sh.lob ? (sh.z || 0) * 4 : 0), draw: () => drawShell(sh) })
       items.sort((p, q) => p.near - q.near)
@@ -1514,6 +1523,13 @@ export default function TanksGame() {
         G.timer -= dt
         if (G.timer <= 0) {
           if (G.phase === 'intro') { G.phase = 'play'; show() }
+          // (round 100 the last: cleared, the game is won)
+          else if (G.phase === 'clear' && G.round >= R.FINALE_ROUND) {
+            G.phase = 'won'
+            unlock()
+            setBest((b) => { if (G.round > b) { saveBest(G.round); return G.round } return b })
+            show()
+          }
           else if (G.phase === 'clear') begin(G.round + 1, true)
           else if (G.lives <= 0) {
             G.phase = 'over'
@@ -1533,7 +1549,7 @@ export default function TanksGame() {
     const go = () => {
       if (G.mode === 'versus' || shopRef.current) return false
       if (soundOn.current) sfx.wake()
-      if (G.phase === 'ready' || G.phase === 'over') { G.start(); return true }
+      if (G.phase === 'ready' || G.phase === 'over' || G.phase === 'won') { G.start(); return true }
       if (G.phase === 'paused') { G.pause(false); return true }
       return false
     }
@@ -1592,7 +1608,8 @@ export default function TanksGame() {
       const w = G.world, P = R.playerOf(w)
       let best = null
       for (const t of w.tanks) {
-        if (t.player || !t.alive) continue
+        // (an unseen tank not given away by where the tap aims)
+        if (t.player || !t.alive || R.seenOf(w, t) < 0.5) continue
         const a = Math.atan2(t.y - P.y, t.x - P.x), d = Math.hypot(t.x - P.x, t.y - P.y)
         // (artillery: walls or not)
         const clear = P.kind.lob || R.traceShot(w, P, a, 0).tank === t
@@ -1604,7 +1621,7 @@ export default function TanksGame() {
     // how far off the nearest other tank is (as far as it reaches, if none)
     const nearestFar = (P) => {
       let far = Infinity
-      for (const t of G.world.tanks) if (t !== P && t.alive) far = Math.min(far, Math.hypot(t.x - P.x, t.y - P.y))
+      for (const t of G.world.tanks) if (t !== P && t.alive && R.seenOf(G.world, t) >= 0.5) far = Math.min(far, Math.hypot(t.x - P.x, t.y - P.y))
       return Math.min(P.kind.range, far)
     }
     const onTouchDown = (e) => {
@@ -1700,14 +1717,22 @@ export default function TanksGame() {
   const tanks = (n) => `${n} enemy ${n === 1 ? 'tank' : 'tanks'}`
   const banner = {
     ready: { big: 'Glass Tanks', small: `${tap} to start` },
-    intro: { big: hud.round === R.BOSS_ROUND ? 'Final boss' : `Round ${hud.round}`, small: hud.round === R.BOSS_ROUND ? 'It takes six hits. Wait for its barrels to overheat' : tanks(hud.left), kinds: hud.kinds },
-    clear: hud.round === R.BOSS_ROUND
+    intro: hud.round === R.FINALE_ROUND
+      ? { big: `Round ${hud.round}`, small: `${tanks(hud.left)}. Phantoms vanish once the round starts: watch for their tracks`, kinds: hud.kinds }
+      : { big: hud.round === R.BOSS_ROUND ? 'Final boss' : `Round ${hud.round}`, small: hud.round === R.BOSS_ROUND ? 'It takes six hits. Wait for its barrels to overheat' : tanks(hud.left), kinds: hud.kinds },
+    clear: hud.round === R.FINALE_ROUND
+      ? { big: `Round ${hud.round} clear!`, small: `${hud.earned ? `${hud.earned}  ·  ` : ''}That was the last of them` }
+      : hud.round === R.BOSS_ROUND
       ? { big: 'Boss down!', small: `+${EARN.boss} coins${hud.unlocked ? '  ·  The Minigun is in the shop now' : ''}${hud.extra ? '  ·  Extra life!' : ''}  ·  On to round ${hud.round + 1}` }
       : { big: 'Round clear!', small: `${hud.earned ? `${hud.earned}  ·  ` : ''}${hud.extra ? 'Extra life!' : `On to round ${hud.round + 1}`}` },
     hit: { big: 'Hit!', small: `${hud.earned ? `${hud.earned}  ·  ` : ''}${hud.lives > 0 ? `${hud.lives} ${hud.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` },
     over: {
       big: 'Game over',
       small: `You reached round ${hud.round} and took out ${hud.kills} ${hud.kills === 1 ? 'tank' : 'tanks'}. ${tap} to play again`,
+    },
+    won: {
+      big: 'You beat Glass Tanks!',
+      small: `All ${R.FINALE_ROUND} rounds, and ${hud.kills} ${hud.kills === 1 ? 'tank' : 'tanks'} taken out. ${tap} to play again`,
     },
     paused: { big: 'Paused', small: `${tap} or press P to carry on` },
   }[hud.phase]
@@ -1949,8 +1974,8 @@ export default function TanksGame() {
                 <select className="pool-button tanks-round-pick" aria-label="Go to round" value=""
                   onChange={(e) => { const n = Number(e.target.value); if (n) { setShop(false); game.current?.startAt(n); canvasRef.current?.focus({ preventScroll: true }) } }}>
                   <option value="" disabled>Round…</option>
-                  {Array.from({ length: R.BOSS_ROUND + 11 }, (_, i) => (
-                    <option key={i} value={i + 1}>Round {i + 1}{i + 1 === R.BOSS_ROUND ? ' (boss)' : i < R.LEVELS.length ? '' : ' (made up)'}</option>
+                  {Array.from({ length: R.FINALE_ROUND }, (_, i) => (
+                    <option key={i} value={i + 1}>Round {i + 1}{i + 1 === R.BOSS_ROUND ? ' (boss)' : i + 1 === R.FINALE_ROUND ? ' (phantoms)' : i < R.LEVELS.length ? '' : ' (made up)'}</option>
                   ))}
                 </select>
               )}

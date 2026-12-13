@@ -192,8 +192,8 @@ export async function burstInto(apply) {
   busy = true
   const root = document.documentElement
   // (any of the season's snow not yet found, found now, before the show
-  // starts, rather than standing it still halfway)
-  warmSnow(true)
+  // starts, rather than standing it still halfway — its drifts as well)
+  warmSnow(true, true)
   try {
     const orn = overlay('xmas-ornament', ORNAMENT_SVG)
     // pops up and swings, then trembles, about to go

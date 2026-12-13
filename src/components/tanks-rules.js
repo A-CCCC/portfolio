@@ -56,17 +56,30 @@ export const TYPES = {
   // artillery: a long barrel tipped up, whose shells (`lob`) arc high over
   // the walls and blocks, to burst (LOB_R) where it aimed, at you (or where
   // you are going), up to `range` squares off; in the rounds made up after
-  // the boss
-  i: { name: 'Artillery', hue: '#8a7a48', speed: 1.1, shellSpeed: 6.5, bounces: 0, maxShells: 2, cooldown: 1.4, lob: true, range: 11,
+  // the boss. Its bursts reach less far than yours (`lobR`): at yours, the
+  // minigun, slowest of your tanks, was caught by a quarter of the shells
+  // it tried to get out from under (the glass tank by one in nine); at
+  // this, by one in seven (one in fourteen)
+  i: { name: 'Artillery', hue: '#8a7a48', speed: 1.1, shellSpeed: 6.5, bounces: 0, maxShells: 2, cooldown: 1.4, lob: true, range: 11, lobR: 0.9,
     turn: 2.6, aim: 'lob', jitter: 0.2, dodge: 0.5, wander: 3 },
+  // the phantom: pale glass that goes unseen once the round is under way,
+  // fading out over `fade` seconds after `shows` (seen while the round is
+  // announced, and for a moment as it starts), and not again, even as it
+  // fires; its tread marks, shells and mines are seen as any tank's. Round
+  // 100's (FINALE).
+  j: { name: 'Phantom', hue: '#a9c3d4', phantom: true, shows: 1.2, fade: 0.8, speed: 1.5, shellSpeed: 5.4, bounces: 1, maxShells: 2, cooldown: 1.5,
+    turn: 2.2, aim: 'direct', jitter: 0.05, dodge: 0.5, wander: 4 },
   // (`wise`: the hunter, the launcher and the boss know what artillery is
   // about: against yours they rush in close, quicker, finding their way
   // again often as you move)
   // the final boss (BOSS, after the rounds made by hand): a minigun of its
   // own, in matte black, that takes six hits (`hp`) and sprays while it can
-  // see you, until its barrels overheat and it has to stop and cool
+  // see you, until its barrels overheat and it has to stop and cool; it
+  // sees a shell coming round off the walls (`foresee`, s ahead) and most
+  // of the time (`bankDodge`) is out of its way before it turns
   g: { name: 'Minigun', hue: '#26282c', matte: true, boss: true, hp: 6, speed: 1.1, shellSpeed: 6, bounces: 0, maxShells: Infinity, cooldown: 0.2,
-    auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4, wise: true },
+    auto: true, spread: 0.07, heat: 0.12, cool: 0.28, coolHot: 0.5, turn: 2.6, aim: 'direct', jitter: 0.04, dodge: 0.45, wander: 4, wise: true,
+    foresee: 1.2, bankDodge: 0.85 },
 }
 
 // The shop's tanks (TanksGame.jsx), to drive in place of yours, in the
@@ -101,8 +114,8 @@ export const GARAGE = {
   // loaded again `reloadEach` seconds after it goes, landed or not; for
   // sale only once you have destroyed five of the enemy's, `earnedBy`)
   artillery: { name: 'Artillery', hue: TYPES.i.hue, alt: 'var(--hue-4)', price: 250, earnedBy: { type: 'i', n: 5 },
-    speed: 2.1, shellSpeed: 6.5, bounces: 0, maxShells: Infinity, rounds: 3, reloadEach: 1.8, cooldown: 0.15, mines: 1, lob: true, range: 9, bossHit: 2, hp: 2,
-    blurb: 'Its shells arc high over walls and blocks to the crosshair, and burst where they come down in a blast that takes out every other tank close by. Its own blasts cannot hurt it, so it can fire at a tank right beside it, and each takes two hits off the boss. Armoured: it takes two hits to stop it, online too. Three shells, each loaded again 1.8 seconds after it is fired. One mine. For sale once you have destroyed five enemy artillery tanks (from round 16).' },
+    speed: 2.1, shellSpeed: 6.5, bounces: 0, maxShells: Infinity, rounds: 3, reloadEach: 1.8, cooldown: 0.15, mines: 1, lob: true, range: 9, hp: 2,
+    blurb: 'Its shells arc high over walls and blocks to the crosshair, and burst where they come down in a blast that takes out every other tank close by. Its own blasts cannot hurt it, so it can fire at a tank right beside it. Armoured: it takes two hits to stop it, online too. Three shells, each loaded again 1.8 seconds after it is fired. One mine. For sale once you have destroyed five enemy artillery tanks (from round 16).' },
   // (the strongest, and the dearest: ten out at once, five a second while
   // held; what it gives up, the slowest treads in the
   // shop, shells that stop at the first wall and stray a little, and mines)
@@ -117,6 +130,13 @@ export const GARAGE = {
     blurb: 'The strongest there is. Hold to fire: no limit on shells, only on heat, its barrels overheating after about three seconds and cooling for two. Its shells scatter a little and do not bounce. Armoured: it takes two hits to stop it, online too. It is the slowest tank to drive, and it carries no mines.' },
 }
 export const garageKind = (id) => GARAGE[id] || GARAGE.glass
+// How much of a tank is seen, 0 to 1: all of it, but for a phantom, which
+// fades out once the round has begun and stays gone, firing or not
+export function seenOf(w, t) {
+  const k = t.kind
+  if (!k.phantom) return 1
+  return 1 - Math.min(1, Math.max(0, (w.t - k.shows) / k.fade))
+}
 
 // The rounds, each an arena with a way through it, as Wii Play's are: you
 // start somewhere on the left half (a different place each round), and the
@@ -396,6 +416,34 @@ export const BOSS = [
 ]
 export const BOSS_ROUND = LEVELS.length + 1
 
+// Round 100, the last (cleared, the game is won: TanksGame.jsx): round
+// 1's arena again — the wall between you and the far side, the long way
+// round its ends — but held by five phantoms (`j`)
+// where the sentry stood, unseen once the round is under way: only their
+// tread marks, shells and mines give them away, and the blast when one
+// goes. As in round 1, none can shoot straight at
+// where you start, though one in the middle can bank a shell there off the
+// top or bottom edge.
+export const FINALE_ROUND = 100
+export const FINALE = [
+  '......................',
+  '......................',
+  '.................j....',
+  '......................',
+  '.......######.........',
+  '..........##......j...',
+  '..........##..........',
+  '..P.......##.......j..',
+  '..........##..........',
+  '..........##......j...',
+  '..........##..........',
+  '.......######.........',
+  '......................',
+  '.................j....',
+  '......................',
+  '......................',
+]
+
 // --- the arena ---------------------------------------------------------
 
 export function parse(rows) {
@@ -493,7 +541,7 @@ function inReach(grid, yours, x, y) {
 
 // The round's arena, as its rows
 // (the made-up rounds after the boss's as hard as if it had not been there)
-export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : round === BOSS_ROUND ? BOSS : makeLayout(round - 1))
+export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : round === BOSS_ROUND ? BOSS : round === FINALE_ROUND ? FINALE : makeLayout(round - 1))
 
 // Distances over the open floor from a square, four ways
 function bfs(grid, sx, sy) {
@@ -595,6 +643,8 @@ function lob(w, t, angle, at) {
   w.shells.push({
     id: w.next++, x: x0, y: y0, x0, y0, tx, ty, z: 0, h: Math.min(0.9 + d * 0.16, d * 0.6), dur, lob: true,
     vx: (tx - x0) / dur, vy: (ty - y0) / dur, left: 0, owner: t.id, hue: k.shellHue || k.hue, age: 0, fast: false, bossHit: k.bossHit || 1, tough: 1,
+    // (how far its burst reaches: the enemy's less far than yours, `lobR`)
+    r: k.lobR ?? LOB_R,
   })
 }
 
@@ -738,13 +788,26 @@ function danger(w, t) {
     // (one coming down: away from where it lands, if near it)
     if (s.lob && s.owner !== t.id) {
       const d = Math.hypot(t.x - s.tx, t.y - s.ty)
-      if (d <= LOB_R + 0.6 && d > 0.001) {
+      if (d <= (s.r ?? LOB_R) + 0.6 && d > 0.001) {
         if (!t.ai.seen.has(s.id)) t.ai.seen.set(s.id, Math.random() < t.kind.dodge * 0.6)
         if (t.ai.seen.get(s.id)) { ax += ((t.x - s.tx) / d) * 1.5; ay += ((t.y - s.ty) / d) * 1.5 }
         continue
       }
     }
     if (s.owner === t.id && s.age < 0.4) continue
+    // (one that sees ahead, `foresee` seconds: a shell followed on round the
+    // walls it will come off, and got out of the way of where it will pass
+    // after them — the boss, which others caught off a wall every time,
+    // seeing a banked shell only once it had turned to it, too late for
+    // anything as slow)
+    if (t.kind.foresee && !s.lob && s.owner !== t.id) {
+      const way = cornered(w, s, t, t.kind.foresee)
+      if (way) {
+        const key = `b${s.id}`
+        if (!t.ai.seen.has(key)) t.ai.seen.set(key, Math.random() < (t.kind.bankDodge ?? t.kind.dodge))
+        if (t.ai.seen.get(key)) { ax += way.x * 1.3; ay += way.y * 1.3; continue }
+      }
+    }
     const px = t.x - s.x, py = t.y - s.y
     const vv = s.vx * s.vx + s.vy * s.vy
     const tc = (px * s.vx + py * s.vy) / vv
@@ -762,6 +825,32 @@ function danger(w, t) {
   }
   const len = Math.hypot(ax, ay)
   return len > 0.01 ? { x: ax / len, y: ay / len } : null
+}
+
+// Where a shell will pass a tank after coming off a wall, within `ahead`
+// seconds (none: it does not, or it will on the way it is going now, which
+// danger() sees for itself): the way out of its line there, sideways to it
+function cornered(w, s, t, ahead) {
+  const p = { x: s.x, y: s.y, vx: s.vx, vy: s.vy }
+  let left = s.left, turned = false
+  const h = 0.02
+  for (let tt = 0; tt < ahead; tt += h) {
+    if (shellStep(w.grid, p, h)) {
+      if (left <= 0) return null
+      left -= 1
+      turned = true
+      continue
+    }
+    if (!turned) continue
+    const d = Math.hypot(t.x - p.x, t.y - p.y)
+    if (d > 0.85) continue
+    // sideways from the line it comes in on, the side the tank is already on
+    const sp = Math.hypot(p.vx, p.vy)
+    const side = ((t.x - p.x) * p.vy - (t.y - p.y) * p.vx) / sp
+    const sg = side >= 0 ? 1 : -1
+    return { x: (p.vy / sp) * sg, y: (-p.vx / sp) * sg }
+  }
+  return null
 }
 
 // a wise enemy against your artillery: rushing in on you
@@ -966,7 +1055,7 @@ export function step(w, dt, input) {
     if (s.lob) {
       const p = Math.min(1, s.age / s.dur)
       s.x = s.x0 + (s.tx - s.x0) * p; s.y = s.y0 + (s.ty - s.y0) * p; s.z = 4 * s.h * p * (1 - p)
-      if (p >= 1) { s.dead = true; burst(w, s.tx, s.ty, LOB_R, events, s.owner, s.bossHit) }
+      if (p >= 1) { s.dead = true; burst(w, s.tx, s.ty, s.r ?? LOB_R, events, s.owner, s.bossHit) }
       continue
     }
     const speed = Math.hypot(s.vx, s.vy)
