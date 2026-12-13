@@ -596,23 +596,67 @@ export function mountLiquidGlass({ backdropOf, live = false }) {
   // Safari had loaded but not yet decoded went up empty, and the empty one
   // was kept as the picture: a bubble on an iPhone stayed blank for good
   // (the one showing Darth Vader, its picture also the featured card's).
+  //   And each is looked at once it is up, and taken only if there is
+  // something in it: on other people's Macs, in Safari, the top-left bubbles
+  // and a few more stayed empty glass for good, their pictures loaded on the
+  // page but gone up blank (never seen here, in Chrome or WebKit). An empty
+  // one is thrown away and the picture sent up again a moment later, a few
+  // times over; until one is taken, the bubble is not drawn at all, and the
+  // page's own picture shows in it (index.css, .lg-drawn).
   const images = new Map()
+  const filled = (t, w, h) => {
+    // the middle third of it read back, any of it not clear (the models
+    // stand on clear ground, in the middle)
+    const x = Math.floor(w / 3), y = Math.floor(h / 3), rw = Math.max(1, Math.floor(w / 3)), rh = Math.max(1, Math.floor(h / 3))
+    const fb = gl.createFramebuffer()
+    try {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+      // (unreadable here: taken as it is, as before)
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return true
+      const px = new Uint8Array(rw * rh * 4)
+      gl.readPixels(x, y, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      for (let i = 3; i < px.length; i += 4) if (px[i]) return true
+      return false
+    } catch { return true } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.deleteFramebuffer(fb)
+    }
+  }
   const imageTexture = (img) => {
     if (!img.complete || !img.naturalWidth) return null
     const key = img.currentSrc || img.src
     let e = images.get(key)
+    // gone up empty: sent up again once its wait is over
+    if (e && e.again && performance.now() > e.again) e = null
     if (!e) {
-      e = { tex: null }
+      const tries = (images.get(key)?.tries || 0) + 1
+      e = { tex: null, tries }
       images.set(key, e)
       const done = async () => {
         if (!alive) return
         let src = img
         try { if (window.createImageBitmap) src = await createImageBitmap(img) } catch { /* the image itself, then */ }
-        e.tex = upload(src)
+        if (!alive) return
+        // (the page's picture changed or not all there by now: asked again)
+        if (src === img && ((img.currentSrc || img.src) !== key || !img.complete || !img.naturalWidth)) { e.again = performance.now() + 300; return }
+        const t = upload(src)
+        // looked at before the bitmap is let go: the read waits for the
+        // upload to be done with it
+        const ok = filled(t, src.width || img.naturalWidth, src.height || img.naturalHeight)
         if (src !== img) src.close?.()
+        if (ok) e.tex = t
+        else {
+          gl.deleteTexture(t)
+          // a second, two, four… and after six tries left to the page's own
+          if (tries < 6) e.again = performance.now() + 500 * 2 ** (tries - 1)
+        }
         hotUntil = performance.now() + 200
       }
-      ;(img.decode ? img.decode() : Promise.resolve()).then(done, done)
+      // (not waited on for ever: in Safari a picture's decoding can be
+      // promised and never come)
+      const decoded = img.decode ? img.decode().catch(() => {}) : Promise.resolve()
+      Promise.race([decoded, new Promise((ok) => setTimeout(ok, 1500))]).then(done)
     }
     return e.tex
   }
@@ -1276,6 +1320,10 @@ export function mountLiquidGlass({ backdropOf, live = false }) {
       // (drawn again once its picture is up, which is a moment after it loads)
       const shown = s.image && s.image(s.el)
       const pic = shown ? (imageTexture(shown) ? 1 : 0) : 0
+      // and not drawn at all till then: drawn without it, the glass stood
+      // over the page's own picture, hidden under it, and the bubble showed
+      // empty (index.css, .lg-drawn) — for good, where the picture never got up
+      if (shown && !pic) continue
       const rest = `${Math.round(Math.log(cw) * 50)}|${Math.round(Math.log(ch) * 50)}|${dark.toFixed(2)}|${silkFade.toFixed(2)}|${s.silkNow?.tex ? 1 : 0}|${flashing ? now : 0}|${pic}|${dpr}|${s.skip ? s.skip(s.el) : 0}|${s.lens.toFixed(3)}|${s.wall ? wallAt(s, r) : ''}|${s.behindKey || ''}|${s.behindUrl && urlTexture(s.behindUrl) ? 1 : 0}|${s.stripKey || ''}|${s.stripUrl && urlTexture(s.stripUrl) ? 1 : 0}`
       // The light's direction to it matters only once it has turned by a
       // couple of degrees: in quarter degrees, a card going up the screen

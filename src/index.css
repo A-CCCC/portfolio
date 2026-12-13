@@ -831,14 +831,17 @@ h1.glass-title { width: fit-content; margin-left: auto; margin-right: auto; line
 /* With the WebGL glass drawing the bubbles (liquid-glass.js), their CSS
    glass stands down: no fill, glint, rim or inner shading — only the drop
    shadow under them, which the lens does not draw. The model under the
-   lens is painted by the lens, so it is hidden here. */
+   lens is painted by the lens, so it is hidden here — once the lens has
+   drawn it (.lg-drawn: it waits for its picture), not before: hidden from
+   the start, a bubble whose picture never got up to the lens (Safari, on
+   other people's Macs) stood empty. */
 .lg-gl .glass.bubble {
   background: none;
   box-shadow: var(--shadow-dx) var(--shadow-dy) 36px -4px var(--lg-shade);
 }
 .lg-gl .glass.bubble::after,
 .lg-gl .glass.bubble::before { display: none; }
-.lg-gl .glass.bubble:not(.bubble-popping):not(.bubble-swelling) img { visibility: hidden; }
+.lg-gl .glass.bubble.lg-drawn:not(.bubble-popping):not(.bubble-swelling) img { visibility: hidden; }
 /* Pointed at, the lens itself swells and magnifies its model (opts.swell in
    liquid-glass.js) — so the bubble is not brightened over the top, and its
    hidden picture, which the lens reads its size from, holds still */
