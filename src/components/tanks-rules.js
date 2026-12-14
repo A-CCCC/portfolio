@@ -444,6 +444,186 @@ export const FINALE = [
   '......................',
 ]
 
+// Every tenth round from 20 to 90 (arenaFor), one made by hand to a plan
+// of its own, named on the round's banner, with more and harder enemies
+// the later it is, as the made-up rounds round them have. As in the others,
+// none of them can hit you where you start (nor the artillery reach it),
+// and each can be hit, straight or off a wall, from somewhere you can drive.
+export const STAPLES = {
+  // 20, The Spiral: the arena's own edge its outer coil: from where you
+  // start, up the left, along the top, down the right and back along the
+  // bottom, then in and round again to the heart, corridors three wide;
+  // crates in the first wall a mine's short cut, a window of holes into
+  // the heart
+  20: { name: 'The Spiral', rows: [
+    '......................',
+    '...........d..........',
+    '......................',
+    '...################...',
+    '...#..............#...',
+    '...#..............#...',
+    '...#.e............#...',
+    '...#...###oo###...#.h.',
+    '...+...#..........#...',
+    '...+...#....f.....#...',
+    '...#...#........a.#...',
+    '...#...#..........#...',
+    '...#...############...',
+    '...#..................',
+    '.P.#........c......b..',
+    '...#..................',
+  ] },
+  // 30, The River: a river winding down the middle, holes from top to bottom with two
+  // bridges over it; you in a trench on the near bank, the far bank held from
+  // behind walls, and the artillery lobbing over the water
+  30: { name: 'The River', rows: [
+    '.......oo.............',
+    '.......oo.....#..d....',
+    '........oo....#.......',
+    '........oo....###...c.',
+    '......................',
+    '.####.................',
+    '....#....oo..c........',
+    '....#....oo.....#.....',
+    '.P..#.....oo....o.h...',
+    '....#.....oo....#.....',
+    '....#......oo.........',
+    '.####.................',
+    '...............###....',
+    '............oo......i.',
+    '.....e......oo..f.....',
+    '.............oo.......',
+  ] },
+  // 40, The Fortress: a keep on the right behind a moat, one bridge to its gate and the
+  // launcher just inside it; arrow slits (holes) in its walls, a tower in its
+  // yard with crates on its gate side, and two artillery lobbing over the walls
+  40: { name: 'The Fortress', rows: [
+    '....#....o.d..........',
+    '.P..#....o............',
+    '....#....o..########..',
+    '....#....o..#......#..',
+    '.####....o..o....i.#..',
+    '.........o..#......#..',
+    '.........o..#..##..#..',
+    '...............+#..o..',
+    '.............h.+#.f#..',
+    '.....##..o..#..##..#..',
+    '.....##..o..#......#..',
+    '.........o..o....i.#..',
+    '..#......o..#......#..',
+    '..#......o..########..',
+    '.........o............',
+    '.........o....e......c',
+  ] },
+  // 50, The Labyrinth: a maze two squares wide (made as a maze is, from a seed, with two
+  // ways round and three crate walls a mine opens); its way in on the left,
+  // and crates beside it to blow open another
+  50: { name: 'The Labyrinth', rows: [
+    '...#..#...............',
+    '...+..#d.....c......i.',
+    '...+..#...............',
+    '...#..#..#..#######...',
+    '...#.....#.....+......',
+    '...#.....#.....+......',
+    '...####..#..#..#++#...',
+    '.........#..#..#......',
+    '.........#f.#..#......',
+    '...####..#..#..#..#...',
+    '...#.....#..#...h.#...',
+    '...#.....#..#.....#...',
+    '...#..#######++####...',
+    '.P.#..................',
+    '...#......e.........f.',
+    '...#..................',
+  ] },
+  // 60, The Village: houses with doorways and windows, streets
+  // between them, a well in the square (holes) with market crates beside
+  // it; some of them indoors, some out in the streets, and you starting in
+  // a house of your own, its door at the back
+  60: { name: 'The Village', rows: [
+    '...........#####......',
+    '...#####...#...#..####',
+    '...#.d.o...o.i.#..#..#',
+    '...#...#...#...#..#.i#',
+    '...##.##...##..#.....#',
+    '####..............#o##',
+    '#..#.........++..e....',
+    '#P.#....+.oo........f.',
+    '#..#......oo..........',
+    '#..#...........##o###.',
+    '....##..##.....#....#.',
+    '....#....#..f.....h.+.',
+    '....#.c..o..........+.',
+    '....#....#.....#....#.',
+    '....######.....######.',
+    '......................',
+  ] },
+  // 70, The Watchtowers: five towers set out as the five on a die,
+  // each with windows to shoot through and most with a crate door a mine
+  // opens; the gunners in the towers (the artillery in a far one), the rest
+  // out on the open ground between them; you behind a wall
+  70: { name: 'The Watchtowers', rows: [
+    '......................',
+    '.....#++#.......####..',
+    '.....#h.o.......#c.+..',
+    '.....#..#.......o..+..',
+    '..#..#o##.....f.##o#..',
+    '..#...................',
+    '..#.......#o##........',
+    'P.#.......#a.#........',
+    '..#.......#..o......d.',
+    '..#.......##o#........',
+    '..#...................',
+    '.....#o##.....f.##o#..',
+    '.....#h.#.......oi.+..',
+    '.....#..o.......#..+..',
+    '.....#++#.......####..',
+    '......................',
+  ] },
+  // 80, The Target: rings about a bullseye: walls, open at the middle of each side; holes
+  // (to shoot across, not to drive), open at the corners; and the bullseye, a
+  // pit between two posts
+  80: { name: 'The Target', rows: [
+    '......................',
+    'P.########..########..',
+    '..#.......c........#..',
+    '..#................#..',
+    '..#....oooooooo....#..',
+    '..#................#..',
+    '..#..o.f......i.o..#..',
+    '.....o...#oo#...o.....',
+    '.....o...#oo#...o....h',
+    '..#..o.f......h.o..#..',
+    '..#................#..',
+    '..#....oooooooo....#..',
+    '..#................#..',
+    '..#e.............d.#..',
+    '..########..########..',
+    '......................',
+  ] },
+  // 90, The Gauntlet: the long way: along the bottom and back along the top, past posts held
+  // on both sides, and windows in the wall between the two halves for them
+  // to shoot through at you on the way
+  90: { name: 'The Gauntlet', rows: [
+    '.....#.........#......',
+    '.....#.i.......#.i....',
+    '..h..#....+....#......',
+    '.....#....#....#......',
+    '.....#....#.f..#....f.',
+    '..........#...........',
+    '..........#...........',
+    '####o###o###o###o#....',
+    '####o###o###o###o#....',
+    '...........#..........',
+    '...........#..e.......',
+    '......#....#....#.....',
+    '......#....+....#..h..',
+    '......#.........#.....',
+    '.P....#..d......#.....',
+    '......#.........#.....',
+  ] },
+}
+
 // --- the arena ---------------------------------------------------------
 
 export function parse(rows) {
@@ -475,13 +655,27 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 // were and an enemy wherever there was one, but harder ones the further you
 // get, and more: the extra ones away from you, out of a straight line to
 // where you start, and only where a shell of yours could reach them,
-// straight or off a wall
+// straight or off a wall. Harder all the way to the last of them (round 99):
+// one more tank every three rounds to three more (round 20), then one more
+// every twenty (eight enemies at most); the kinds coming in one by one to
+// round 29, and from there the sentry and the rover giving way, and the
+// hunter, the launcher and the artillery coming twice as often, until by
+// round 99 two of every three are one of those
 export function makeLayout(round) {
   const past = round - LEVELS.length
-  const extra = Math.min(3, 1 + Math.floor((past - 1) / 3))
+  const extra = past <= 7 ? Math.min(3, 1 + Math.floor((past - 1) / 3)) : 3 + Math.floor((past - 7) / 20)
   const pool = ['b', 'c', 'd', 'e', 'f', 'h', 'i', 'a', 'c', 'd', 'e', 'f', 'h', 'i']
   const reach = Math.min(pool.length, 6 + Math.floor(past / 2))
-  const pick = () => pool[Math.floor(Math.random() * reach)]
+  const later = Math.min(1, Math.max(0, (past - 16) / 70))
+  const weights = { a: 1 - later, b: 1 - later, c: 2, d: 2, e: 2, f: 2 + 2 * later, h: 2 + 2 * later, i: 2 + 2 * later }
+  const sum = Object.values(weights).reduce((a, b) => a + b, 0)
+  const pick = () => {
+    if (past < 16) return pool[Math.floor(Math.random() * reach)]
+    let x = Math.random() * sum
+    for (const [k, v] of Object.entries(weights)) if ((x -= v) < 0) return k
+    return 'i'
+  }
+  let best = null, most = -1
   for (let tries = 0; tries < 40; tries += 1) {
     const base = LEVELS[2 + Math.floor(Math.random() * (LEVELS.length - 2))]
     const flip = Math.random() < 0.5
@@ -506,10 +700,14 @@ export function makeLayout(round) {
       taken.push([x, y])
       added += 1
     }
-    if (added < more) continue
+    if (added < more) {
+      // (no room for them all here: kept, in case nowhere has more)
+      if (added > most) { most = added; best = g.map((r) => r.join('')) }
+      continue
+    }
     return g.map((r) => r.join(''))
   }
-  return LEVELS[LEVELS.length - 1]
+  return best || LEVELS[LEVELS.length - 1]
 }
 
 // Whether nothing stops a shell straight from one point to another
@@ -541,7 +739,7 @@ function inReach(grid, yours, x, y) {
 
 // The round's arena, as its rows
 // (the made-up rounds after the boss's as hard as if it had not been there)
-export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : round === BOSS_ROUND ? BOSS : round === FINALE_ROUND ? FINALE : makeLayout(round - 1))
+export const arenaFor = (round) => (round <= LEVELS.length ? LEVELS[round - 1] : round === BOSS_ROUND ? BOSS : round === FINALE_ROUND ? FINALE : STAPLES[round] ? STAPLES[round].rows : makeLayout(round - 1))
 
 // Distances over the open floor from a square, four ways
 function bfs(grid, sx, sy) {

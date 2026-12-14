@@ -70,6 +70,8 @@ const ARTY_KEY = 'tanks-artillery-kills'
 // spent, none kept, the count left as it was for the built site (and a
 // picker to go straight to any round)
 const UNLIMITED = import.meta.env.DEV
+// a kind of tank, more than one (artillery the same either way)
+const many = (name) => (name === 'Artillery' ? name : name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
 const coinsSaid = (n, word) => (n === Infinity ? `∞ ${word}s` : `${n} ${n === 1 ? word : `${word}s`}`)
 const EARN = { kill: 1, clear: 2, round: 3, match: 5, boss: 15 }
 const readStore = (key, fallback) => { try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v) } catch { return fallback } }
@@ -776,8 +778,9 @@ export default function TanksGame() {
         if (k <= 0) continue
         ctx.save()
         ctx.translate(m.x, m.y); ctx.rotate(m.a)
-        ctx.fillStyle = rgba(pal.shadow, (pal.dark ? 0.3 : 0.14) * k)
-        ctx.fillRect(-0.05, -0.36, 0.1, 0.09); ctx.fillRect(-0.05, 0.27, 0.1, 0.09)
+        // (each as wide as the tread that left it, a little gap to the next)
+        ctx.fillStyle = rgba(pal.shadow, (pal.dark ? 0.38 : 0.2) * k)
+        ctx.fillRect(-0.065, -0.395, 0.13, 0.17); ctx.fillRect(-0.065, 0.225, 0.13, 0.17)
         ctx.restore()
       }
       for (const s of w.scorch) {
@@ -801,12 +804,67 @@ export default function TanksGame() {
           ctx.beginPath(); ctx.roundRect(x + 0.1, y + 0.1, 0.8, 0.8, 0.26); ctx.stroke()
         }
       }
-      // the blocks' shadows on it
-      const f = fall(1)
-      ctx.fillStyle = rgba(pal.shadow, pal.dark ? 0.45 : 0.18)
-      for (let y = 0; y < R.ROWS; y += 1) for (let x = 0; x < R.COLS; x += 1) if (solidAt(w, x, y)) ctx.fillRect(x + f.x * 0.6, y + f.y * 0.6, 1, 1)
+      // the blocks' shadows on it (and the wall round it's)
+      const sh = shadowsOf(w)
+      ctx.save()
+      ctx.beginPath(); ctx.rect(0, 0, R.COLS, R.ROWS); ctx.clip()
+      ctx.drawImage(sh, -1, -1, R.COLS + 2, R.ROWS + 2)
+      ctx.restore()
     }
     const solidAt = (w, x, y) => { const c = R.cellAt(w.grid, x, y); return c === R.WALL || c === R.SOFT }
+    // The shadows the blocks throw on the floor, as the light from up and
+    // to the left of the screen throws them: each block's long and soft, down
+    // and to the right as far as it stands high, and a darker, tighter shade
+    // close round its foot where the floor meets it, so a block stands out
+    // from whatever of the wallpaper is behind it. Drawn once for the
+    // arena's blocks as they stand (and again when one is blown away, the
+    // theme changes or the arena is turned), not every frame.
+    let shadows = null, shadowsKey = ''
+    const shadowsOf = (w) => {
+      const up = uprightRef.current
+      let key = `${pal.dark}${up}`
+      for (let y = 0; y < R.ROWS; y += 1) for (let x = 0; x < R.COLS; x += 1) key += solidAt(w, x, y) ? 1 : 0
+      if (shadows && key === shadowsKey) return shadows
+      shadowsKey = key
+      const Q = 48   // px a square: blurred, it needs no more
+      shadows ??= document.createElement('canvas')
+      shadows.width = (R.COLS + 2) * Q; shadows.height = (R.ROWS + 2) * Q
+      const c = shadows.getContext('2d')
+      c.clearRect(0, 0, shadows.width, shadows.height)
+      // (blurred by drawing each shape far off to the left and only its
+      // shadow, `off` px to the right, where it belongs: a canvas's shadow
+      // blur works everywhere, its filters not yet in Safari)
+      const off = shadows.width + 100
+      const cast = fall(3.2)
+      const pass = (alpha, blur, grow, d) => {
+        c.setTransform(Q, 0, 0, Q, Q - off, Q)
+        c.shadowColor = rgba(pal.shadow, alpha); c.shadowBlur = blur * Q; c.shadowOffsetX = off; c.shadowOffsetY = 0
+        c.fillStyle = '#000'
+        c.beginPath()
+        // (the wall round the arena too: the squares just outside it)
+        for (let y = -1; y <= R.ROWS; y += 1) {
+          for (let x = -1; x <= R.COLS; x += 1) {
+            if (!solidAt(w, x, y)) continue
+            const x0 = x - grow, y0 = y - grow, x1 = x + 1 + grow, y1 = y + 1 + grow
+            if (!d) { c.rect(x0, y0, x1 - x0, y1 - y0); continue }
+            // the square swept along the way its shadow falls (towards +x
+            // and +y, or -x and +y when the arena is turned)
+            c.moveTo(x0, y0)
+            if (d.x >= 0) {
+              c.lineTo(x1, y0); c.lineTo(x1 + d.x, y0 + d.y); c.lineTo(x1 + d.x, y1 + d.y); c.lineTo(x0 + d.x, y1 + d.y); c.lineTo(x0, y1)
+            } else {
+              c.lineTo(x1, y0); c.lineTo(x1, y1); c.lineTo(x1 + d.x, y1 + d.y); c.lineTo(x0 + d.x, y1 + d.y); c.lineTo(x0 + d.x, y0 + d.y)
+            }
+            c.closePath()
+          }
+        }
+        c.fill('nonzero')
+      }
+      pass(pal.dark ? 0.7 : 0.4, 0.2, 0, cast)
+      pass(pal.dark ? 0.7 : 0.4, 0.09, 0.02, null)
+      c.setTransform(1, 0, 0, 1, 0, 0); c.shadowColor = 'transparent'
+      return shadows
+    }
 
     // A block (or a run of the wall round the arena), seen: its front, the
     // face towards the camera, darker, and its top, lit, with a crisp rim
@@ -838,6 +896,11 @@ export default function TanksGame() {
         sheen.addColorStop(0, 'rgba(255, 255, 255, 0.28)'); sheen.addColorStop(1, 'rgba(255, 255, 255, 0)')
         ctx.fillStyle = sheen
         ctx.fill()
+        // and darker towards its foot, out of the light
+        const foot = ctx.createLinearGradient(0, d.y, 0, a.y)
+        foot.addColorStop(0.35, rgba(pal.shadow, 0)); foot.addColorStop(1, rgba(pal.shadow, pal.dark ? 0.35 : 0.22))
+        ctx.fillStyle = foot
+        ctx.fill()
         ctx.strokeStyle = look.rim; ctx.lineWidth = 0.06; ctx.lineCap = 'square'
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
       }
@@ -863,8 +926,10 @@ export default function TanksGame() {
       if (!open.near && open.seamNear) ctx.fillRect(p0.x + 0.1, p1.y - 0.015, p1.x - p0.x - 0.2, 0.03)
       // (no outline round the top: its edges told by the light along the
       // far and left ones, a little shade along the right, and the front)
-      ctx.fillStyle = rgba(pal.shadow, pal.dark ? 0.25 : 0.12)
-      if (open.right) ctx.fillRect(p1.x - 0.05, p0.y, 0.05, p1.y - p0.y)
+      ctx.fillStyle = rgba(pal.shadow, pal.dark ? 0.3 : 0.16)
+      if (open.right) ctx.fillRect(p1.x - 0.06, p0.y, 0.06, p1.y - p0.y)
+      // and along its near edge, turning down to the front
+      if (open.near) ctx.fillRect(p0.x, p1.y - 0.05, p1.x - p0.x, 0.05)
     }
     // a block of the arena's, by its square: which of its sides, as seen,
     // face open floor
@@ -900,11 +965,18 @@ export default function TanksGame() {
       // (how much shine it has: a matte tank's lights barely lifted)
       const gloss = t.kind.matte ? 0.3 : 1
       plane(0)
-      ctx.fillStyle = rgba(pal.shadow, pal.dark ? 0.45 : 0.22)
       // (the boss drawn a size up)
       const big = t.kind.boss ? 1.2 : 1
-      const f = fall(0.5)
-      ctx.beginPath(); ctx.ellipse(t.x + f.x, t.y + f.y, 0.48 * big, 0.42 * big, 0, 0, Math.PI * 2); ctx.fill()
+      // its shadow, thrown the way the blocks' are, as far as it stands
+      // high (half as high as a block), soft at its edge; and the shade
+      // close under it
+      const f = fall(1.5 * big)
+      const soft = ctx.createRadialGradient(t.x + f.x, t.y + f.y, 0.1 * big, t.x + f.x, t.y + f.y, 0.62 * big)
+      soft.addColorStop(0, rgba(pal.shadow, pal.dark ? 0.6 : 0.34)); soft.addColorStop(0.6, rgba(pal.shadow, pal.dark ? 0.45 : 0.24)); soft.addColorStop(1, rgba(pal.shadow, 0))
+      ctx.fillStyle = soft
+      ctx.beginPath(); ctx.arc(t.x + f.x, t.y + f.y, 0.62 * big, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = rgba(pal.shadow, pal.dark ? 0.4 : 0.2)
+      ctx.beginPath(); ctx.ellipse(t.x, t.y, 0.46 * big, 0.4 * big, 0, 0, Math.PI * 2); ctx.fill()
       const at = (z, rot) => { plane(z * big); ctx.translate(t.x, t.y); ctx.rotate(rot); if (big !== 1) ctx.scale(big, big) }
       const tread = shade(hue, -0.6)
       const treads = (links) => {
@@ -1719,7 +1791,7 @@ export default function TanksGame() {
     ready: { big: 'Glass Tanks', small: `${tap} to start` },
     intro: hud.round === R.FINALE_ROUND
       ? { big: `Round ${hud.round}`, small: `${tanks(hud.left)}. Phantoms vanish once the round starts: watch for their tracks`, kinds: hud.kinds }
-      : { big: hud.round === R.BOSS_ROUND ? 'Final boss' : `Round ${hud.round}`, small: hud.round === R.BOSS_ROUND ? 'It takes six hits. Wait for its barrels to overheat' : tanks(hud.left), kinds: hud.kinds },
+      : { big: hud.round === R.BOSS_ROUND ? 'Final boss' : `Round ${hud.round}`, small: hud.round === R.BOSS_ROUND ? 'It takes six hits. Wait for its barrels to overheat' : R.STAPLES[hud.round] ? `${R.STAPLES[hud.round].name}  ·  ${tanks(hud.left)}` : tanks(hud.left), kinds: hud.kinds },
     clear: hud.round === R.FINALE_ROUND
       ? { big: `Round ${hud.round} clear!`, small: `${hud.earned ? `${hud.earned}  ·  ` : ''}That was the last of them` }
       : hud.round === R.BOSS_ROUND
@@ -1854,7 +1926,7 @@ export default function TanksGame() {
                 {shown.kinds?.length > 0 && (
                   <span className="tanks-kinds">
                     {shown.kinds.map((k) => (
-                      <span key={k.name}><i style={{ background: k.hue }} />{k.n > 1 ? `${k.n} ` : ''}{k.name}{k.n > 1 ? 's' : ''}</span>
+                      <span key={k.name}><i style={{ background: k.hue }} />{k.n > 1 ? `${k.n} ${many(k.name)}` : k.name}</span>
                     ))}
                   </span>
                 )}
@@ -1975,7 +2047,7 @@ export default function TanksGame() {
                   onChange={(e) => { const n = Number(e.target.value); if (n) { setShop(false); game.current?.startAt(n); canvasRef.current?.focus({ preventScroll: true }) } }}>
                   <option value="" disabled>Round…</option>
                   {Array.from({ length: R.FINALE_ROUND }, (_, i) => (
-                    <option key={i} value={i + 1}>Round {i + 1}{i + 1 === R.BOSS_ROUND ? ' (boss)' : i + 1 === R.FINALE_ROUND ? ' (phantoms)' : i < R.LEVELS.length ? '' : ' (made up)'}</option>
+                    <option key={i} value={i + 1}>Round {i + 1}{i + 1 === R.BOSS_ROUND ? ' (boss)' : i + 1 === R.FINALE_ROUND ? ' (phantoms)' : R.STAPLES[i + 1] ? ` (${R.STAPLES[i + 1].name})` : i < R.LEVELS.length ? '' : ' (made up)'}</option>
                   ))}
                 </select>
               )}
